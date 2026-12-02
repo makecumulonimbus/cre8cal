@@ -19,6 +19,26 @@ function ensureDb() {
   return db;
 }
 
+/**
+ * Firestore rejects `undefined` values anywhere in a document or nested array/object.
+ * Recursively strips all `undefined` keys before writing.
+ */
+function stripUndefined<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((item) => stripUndefined(item)) as unknown as T;
+  }
+  if (value !== null && typeof value === 'object') {
+    const cleaned: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (v !== undefined) {
+        cleaned[k] = stripUndefined(v);
+      }
+    }
+    return cleaned as T;
+  }
+  return value;
+}
+
 export function createDefaultProfile(uid: string, email: string, displayName: string): UserProfile {
   const now = new Date().toISOString();
   return {
@@ -54,10 +74,10 @@ export async function getUserProfile(uid: string): Promise<UserProfile | null> {
 
 export async function saveUserProfile(profile: UserProfile): Promise<void> {
   const firestore = ensureDb();
-  const updated: UserProfile = {
+  const updated = stripUndefined<UserProfile>({
     ...profile,
     updatedAt: new Date().toISOString(),
-  };
+  });
   const ref = doc(firestore, 'users', profile.uid);
   await setDoc(ref, updated, { merge: true });
 }
@@ -84,12 +104,13 @@ export async function getDailyLog(uid: string, date: string): Promise<DailyLog> 
 
 export async function saveDailyLog(uid: string, log: DailyLog): Promise<void> {
   const firestore = ensureDb();
-  const updated: DailyLog = {
+  const updated = stripUndefined<DailyLog>({
     ...log,
     updatedAt: new Date().toISOString(),
-  };
+  });
   const ref = doc(firestore, 'users', uid, 'dailyLogs', log.date);
-  await setDoc(ref, updated, { merge: true });
+  // Full document replace so cleared optional fields (e.g. restDayNote) are cleanly removed
+  await setDoc(ref, updated);
 }
 
 // ==================== BODY METRICS ====================
@@ -105,7 +126,7 @@ export async function getBodyMetrics(uid: string): Promise<BodyMetric[]> {
 export async function saveBodyMetric(uid: string, metric: BodyMetric): Promise<void> {
   const firestore = ensureDb();
   const ref = doc(firestore, 'users', uid, 'bodyMetrics', metric.id);
-  await setDoc(ref, metric, { merge: true });
+  await setDoc(ref, stripUndefined(metric));
 }
 
 export async function deleteBodyMetric(uid: string, metricId: string): Promise<void> {

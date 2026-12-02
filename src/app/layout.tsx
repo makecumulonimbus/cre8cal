@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Prompt } from 'next/font/google';
 import { AuthProvider } from '@/context/AuthContext';
+import SplashScreen from '@/components/SplashScreen';
 import './globals.css';
 
 const prompt = Prompt({
@@ -24,7 +25,10 @@ export default function RootLayout({
   return (
     <html lang="th" className={prompt.variable}>
       <body className="antialiased selection:bg-emerald-200 selection:text-emerald-950">
-        <AuthProvider>{children}</AuthProvider>
+        <AuthProvider>
+          <SplashScreen />
+          {children}
+        </AuthProvider>
       </body>
     </html>
   );
