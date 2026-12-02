@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="cre8bg" x1="4" y1="4" x2="60" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4B7BF5"/>
+      <stop offset="58%" stop-color="#38B2AC"/>
+      <stop offset="100%" stop-color="#22C58B"/>
+    </linearGradient>
+    <linearGradient id="pitGrad" x1="26" y1="36" x2="38" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FDE68A"/>
+      <stop offset="100%" stop-color="#F59E0B"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Rounded Squircle Badge -->
+  <rect width="64" height="64" rx="18" fill="url(#cre8bg)"/>
+  <!-- Subtle Top Glass Highlight -->
+  <rect x="2" y="2" width="60" height="60" rx="16" stroke="#FFFFFF" stroke-opacity="0.28" stroke-width="2"/>
+
+  <!-- Cute Chibi Avo Leaf Sprout on top of the 8 -->
+  <path
+    d="M32 13 C32 8.5 37.5 6.5 41 9.5 C39.5 13.5 35.5 15 32 13 Z"
+    fill="#D7F5E5"
+  />
+
+  <!-- Stylized Figure-8 / Avocado Silhouette -->
+  <!-- Top loop of 8 -->
+  <circle cx="32" cy="23.5" r="8.5" stroke="#FFFFFF" stroke-width="4.5"/>
+  <!-- Bottom wider loop of 8 (Avocado tummy) -->
+  <circle cx="32" cy="42.5" r="11.5" stroke="#FFFFFF" stroke-width="4.5"/>
+  <!-- Warm Golden Avocado Pit inside bottom loop -->
+  <circle cx="32" cy="42.5" r="5" fill="url(#pitGrad)"/>
+
+  <!-- AI Sparkle Top-Right -->
+  <path
+    d="M50 11 L51.3 14.7 L55 16 L51.3 17.3 L50 21 L48.7 17.3 L45 16 L48.7 14.7 L50 11 Z"
+    fill="#FFF7CC"
+  />
+</svg>

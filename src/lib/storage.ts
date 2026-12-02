@@ -1,0 +1,115 @@
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  setDoc,
+  deleteDoc,
+  query,
+  orderBy,
+} from 'firebase/firestore';
+import { db, isFirebaseConfigured } from './firebase';
+import { BodyMetric, DailyLog, UserProfile } from '@/types/health';
+import { createEmptyDailyLog } from './healthUtils';
+
+function ensureDb() {
+  if (!isFirebaseConfigured || !db) {
+    throw new Error('ยังไม่ได้ตั้งค่า Firebase กรุณาใส่ค่า NEXT_PUBLIC_FIREBASE_* ในไฟล์ .env.local');
+  }
+  return db;
+}
+
+export function createDefaultProfile(uid: string, email: string, displayName: string): UserProfile {
+  const now = new Date().toISOString();
+  return {
+    uid,
+    email,
+    displayName: displayName || 'ผู้ใช้งาน',
+    gender: 'male',
+    age: 28,
+    heightCm: 170,
+    weightKg: 65,
+    activityLevel: 'light',
+    goal: 'maintain',
+    dailyCalorieTarget: 2000,
+    dailyWaterTargetMl: 2000,
+    onboardingCompleted: false,
+    reminders: {
+      enabled: true,
+      times: ['08:30', '12:30', '19:00', '21:00'],
+    },
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+// ==================== USER PROFILE ====================
+
+export async function getUserProfile(uid: string): Promise<UserProfile | null> {
+  const firestore = ensureDb();
+  const ref = doc(firestore, 'users', uid);
+  const snap = await getDoc(ref);
+  return snap.exists() ? (snap.data() as UserProfile) : null;
+}
+
+export async function saveUserProfile(profile: UserProfile): Promise<void> {
+  const firestore = ensureDb();
+  const updated: UserProfile = {
+    ...profile,
+    updatedAt: new Date().toISOString(),
+  };
+  const ref = doc(firestore, 'users', profile.uid);
+  await setDoc(ref, updated, { merge: true });
+}
+
+// ==================== DAILY LOGS ====================
+
+export async function getAllDailyLogs(uid: string): Promise<Record<string, DailyLog>> {
+  const firestore = ensureDb();
+  const colRef = collection(firestore, 'users', uid, 'dailyLogs');
+  const snap = await getDocs(colRef);
+  const result: Record<string, DailyLog> = {};
+  snap.forEach((docSnap) => {
+    result[docSnap.id] = docSnap.data() as DailyLog;
+  });
+  return result;
+}
+
+export async function getDailyLog(uid: string, date: string): Promise<DailyLog> {
+  const firestore = ensureDb();
+  const ref = doc(firestore, 'users', uid, 'dailyLogs', date);
+  const snap = await getDoc(ref);
+  return snap.exists() ? (snap.data() as DailyLog) : createEmptyDailyLog(date);
+}
+
+export async function saveDailyLog(uid: string, log: DailyLog): Promise<void> {
+  const firestore = ensureDb();
+  const updated: DailyLog = {
+    ...log,
+    updatedAt: new Date().toISOString(),
+  };
+  const ref = doc(firestore, 'users', uid, 'dailyLogs', log.date);
+  await setDoc(ref, updated, { merge: true });
+}
+
+// ==================== BODY METRICS ====================
+
+export async function getBodyMetrics(uid: string): Promise<BodyMetric[]> {
+  const firestore = ensureDb();
+  const colRef = collection(firestore, 'users', uid, 'bodyMetrics');
+  const q = query(colRef, orderBy('date', 'asc'));
+  const snap = await getDocs(q);
+  return snap.docs.map((d) => d.data() as BodyMetric);
+}
+
+export async function saveBodyMetric(uid: string, metric: BodyMetric): Promise<void> {
+  const firestore = ensureDb();
+  const ref = doc(firestore, 'users', uid, 'bodyMetrics', metric.id);
+  await setDoc(ref, metric, { merge: true });
+}
+
+export async function deleteBodyMetric(uid: string, metricId: string): Promise<void> {
+  const firestore = ensureDb();
+  const ref = doc(firestore, 'users', uid, 'bodyMetrics', metricId);
+  await deleteDoc(ref);
+}
