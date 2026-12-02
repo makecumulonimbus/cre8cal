@@ -23,17 +23,20 @@ export default function SplashScreen() {
       if (lastSeen !== today) {
         setShow(true);
         window.localStorage.setItem(SPLASH_DATE_KEY, today);
-
-        const timer = setTimeout(() => {
-          dismiss();
-        }, 3000);
-
-        return () => clearTimeout(timer);
       }
     } catch {
       // ignore storage errors
     }
-  }, [dismiss]);
+  }, []);
+
+  // Separate effect tied to `show` so React Strict Mode never drops the auto-dismiss timer
+  useEffect(() => {
+    if (!show) return;
+    const timer = setTimeout(() => {
+      dismiss();
+    }, 2900);
+    return () => clearTimeout(timer);
+  }, [show, dismiss]);
 
   return (
     <AnimatePresence>
