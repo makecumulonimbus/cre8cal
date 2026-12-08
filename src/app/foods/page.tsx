@@ -349,13 +349,13 @@ export default function FoodLibraryPage() {
           <div>
             <h1 className="text-xl font-bold text-slate-900">คลังอาหาร เครื่องดื่ม &amp; สแกนฉลาก</h1>
             <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-              ถ่ายรูปฉลากโภชนาการหรือเพิ่มข้อมูลเก็บลง DB ส่วนตัว (กันชื่อซ้ำอัตโนมัติ) พร้อมดึงไปใช้ในหน้าบันทึกประจำวันได้ทันที
+              ถ่ายรูปฉลากโภชนาการหรือเพิ่มข้อมูลเก็บลงฐานข้อมูล พร้อมเรียกใช้ในหน้าบันทึกรายวันได้ทันที
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2 self-start sm:self-center">
-          <span className="px-3.5 py-1.5 rounded-full bg-[#EEF4FF] text-[#3563E9] text-xs font-bold">
-            ทั้งหมด {library.length} รายการใน DB
+        <div className="flex items-center gap-2 self-start sm:self-center shrink-0">
+          <span className="px-3.5 py-1.5 rounded-full bg-[#EEF4FF] text-[#3563E9] text-xs font-bold whitespace-nowrap">
+            ทั้งหมด {library.length} รายการ
           </span>
         </div>
       </div>
@@ -432,9 +432,8 @@ export default function FoodLibraryPage() {
               <div className="p-3 rounded-2xl bg-[#FFF3F5] border border-[#FCD6DF] text-[#C94160] text-xs flex items-start gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                 <div>
-                  <strong>พบชื่อซ้ำในคลัง DB!</strong> มี &ldquo;{duplicateItem.name}&rdquo; ({duplicateItem.calories} kcal
-                  {duplicateItem.sugarG !== undefined ? ` • น้ำตาล ${duplicateItem.sugarG}g` : ''}) อยู่แล้ว
-                  ไม่สามารถบันทึกซ้ำได้ กรุณาเปลี่ยนชื่อ (เช่น ระบุรสชาติ/ขนาด) หรือใช้รายการเดิมทางขวาครับ
+                  <strong>มีรายการนี้ในฐานข้อมูลแล้ว!</strong> &ldquo;{duplicateItem.name}&rdquo; ({duplicateItem.calories} kcal
+                  {duplicateItem.sugarG !== undefined ? ` • น้ำตาล ${duplicateItem.sugarG}g` : ''}) สามารถเลือกใช้จากรายการทางขวาได้เลยครับ
                 </div>
               </div>
             )}
@@ -559,7 +558,7 @@ export default function FoodLibraryPage() {
                 }`}
               >
                 {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
-                {duplicateItem ? 'ชื่อซ้ำในคลังแล้ว (บันทึกไม่ได้)' : 'บันทึกข้อมูลลงคลัง DB'}
+                {duplicateItem ? 'มีชื่อนี้ในฐานข้อมูลแล้ว' : 'บันทึกข้อมูลลงฐานข้อมูล'}
               </motion.button>
             </form>
           </div>
@@ -570,7 +569,7 @@ export default function FoodLibraryPage() {
           <div className="glass-card rounded-[28px] p-5 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <h2 className="text-base font-bold text-slate-900">
-                📦 รายการในคลัง DB ของคุณ ({filteredLibrary.length})
+                📦 รายการในฐานข้อมูล ({filteredLibrary.length})
               </h2>
               <div className="w-full sm:w-60">
                 <PastelInput
@@ -617,14 +616,14 @@ export default function FoodLibraryPage() {
             {loadingList ? (
               <div className="py-12 flex flex-col items-center justify-center text-slate-400 text-xs gap-2">
                 <Loader2 className="w-6 h-6 animate-spin text-[#4B7BF5]" />
-                กำลังโหลดคลังอาหารจาก DB...
+                กำลังโหลดข้อมูลจากฐานข้อมูล...
               </div>
             ) : filteredLibrary.length === 0 ? (
               <div className="py-12 px-4 rounded-3xl bg-[#F6F9FF] border border-dashed border-[#D3E3FF] text-center space-y-2">
                 <ScanBarcode className="w-9 h-9 text-[#8DB4FF] mx-auto" />
                 <p className="text-sm font-bold text-slate-700">ยังไม่มีรายการในหมวดนี้</p>
                 <p className="text-xs text-slate-500">
-                  ถ่ายรูปฉลากเครื่องดื่ม ขนม หรืออาหารทางซ้าย เพื่อเก็บเข้าคลังข้อมูลส่วนตัวได้เลยครับ
+                  ถ่ายรูปฉลากเครื่องดื่ม ขนม หรืออาหารทางซ้าย เพื่อเพิ่มเข้าฐานข้อมูลได้เลยครับ
                 </p>
               </div>
             ) : (

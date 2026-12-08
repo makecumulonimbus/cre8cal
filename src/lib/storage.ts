@@ -135,11 +135,11 @@ export async function deleteBodyMetric(uid: string, metricId: string): Promise<v
   await deleteDoc(ref);
 }
 
-// ==================== PERSONAL FOOD LIBRARY (AI CACHE & HISTORY) ====================
+// ==================== SHARED FOOD LIBRARY (CENTRAL DATABASE) ====================
 
-export async function getFoodLibrary(uid: string): Promise<SavedFoodItem[]> {
+export async function getFoodLibrary(_uid?: string): Promise<SavedFoodItem[]> {
   const firestore = ensureDb();
-  const colRef = collection(firestore, 'users', uid, 'foodLibrary');
+  const colRef = collection(firestore, 'foodLibrary');
   const snap = await getDocs(colRef);
   const items = snap.docs.map((d) => d.data() as SavedFoodItem);
   return items.sort(
@@ -148,12 +148,12 @@ export async function getFoodLibrary(uid: string): Promise<SavedFoodItem[]> {
 }
 
 export async function upsertFoodLibraryItem(
-  uid: string,
+  _uid: string,
   input: Omit<SavedFoodItem, 'id' | 'useCount' | 'lastUsedAt'>
 ): Promise<SavedFoodItem> {
   const firestore = ensureDb();
   const id = normalizeFoodKey(input.name);
-  const ref = doc(firestore, 'users', uid, 'foodLibrary', id);
+  const ref = doc(firestore, 'foodLibrary', id);
   const existingSnap = await getDoc(ref);
   const prev = existingSnap.exists() ? (existingSnap.data() as SavedFoodItem) : null;
 
@@ -172,16 +172,16 @@ export async function upsertFoodLibraryItem(
 }
 
 /**
- * Strict creation for the Food & Drink Label Library (/foods):
- * Rejects duplicates if a food with the same normalized name already exists in Firestore.
+ * Strict creation for the Shared Food & Drink Library (/foods):
+ * Rejects duplicates if a food with the same normalized name already exists in the central Firestore collection.
  */
 export async function createFoodLibraryItemStrict(
-  uid: string,
+  _uid: string,
   input: Omit<SavedFoodItem, 'id' | 'useCount' | 'lastUsedAt'>
 ): Promise<{ ok: true; item: SavedFoodItem } | { ok: false; existing: SavedFoodItem }> {
   const firestore = ensureDb();
   const id = normalizeFoodKey(input.name);
-  const ref = doc(firestore, 'users', uid, 'foodLibrary', id);
+  const ref = doc(firestore, 'foodLibrary', id);
   const existingSnap = await getDoc(ref);
 
   if (existingSnap.exists()) {
@@ -199,8 +199,8 @@ export async function createFoodLibraryItemStrict(
   return { ok: true, item };
 }
 
-export async function deleteFoodLibraryItem(uid: string, itemId: string): Promise<void> {
+export async function deleteFoodLibraryItem(_uid: string, itemId: string): Promise<void> {
   const firestore = ensureDb();
-  const ref = doc(firestore, 'users', uid, 'foodLibrary', itemId);
+  const ref = doc(firestore, 'foodLibrary', itemId);
   await deleteDoc(ref);
 }

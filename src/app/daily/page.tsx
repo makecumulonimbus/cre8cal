@@ -900,11 +900,11 @@ function DailyLogContent() {
             </div>
           </div>
 
-          {/* Personal DB 1-Click Chips */}
+          {/* Shared Food Library 1-Click Chips */}
           {foodLibrary.length > 0 && (
             <div className="p-3 rounded-2xl bg-[#F1F6FF] border border-[#DCEAFF]">
               <p className="text-[11px] font-bold text-[#3563E9] flex items-center gap-1 mb-2">
-                <Sparkles className="w-3.5 h-3.5 text-[#4B7BF5]" /> เมนูจากคลัง DB ของคุณ (แตะเพื่อเพิ่มทันที):
+                <Sparkles className="w-3.5 h-3.5 text-[#4B7BF5]" /> เมนูจากฐานข้อมูล (แตะเพื่อเพิ่มทันที):
               </p>
               <div className="flex flex-wrap gap-1.5">
                 {foodLibrary.slice(0, 6).map((item) => (
@@ -1494,7 +1494,7 @@ function DailyLogContent() {
                 <PastelInput
                   id="daily-meal-name"
                   label="ชื่อเมนูอาหาร *"
-                  placeholder="เช่น ข้าวอกไก่ย่าง (แตะเพื่อเลือกจาก DB)"
+                  placeholder="เช่น ข้าวอกไก่ย่าง (แตะเพื่อเลือกจากฐานข้อมูล)"
                   value={mealName}
                   error={mealErrors.name}
                   onFocus={() => setShowSuggestions(true)}
