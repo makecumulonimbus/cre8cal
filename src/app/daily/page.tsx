@@ -27,7 +27,6 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import AppShell from '@/components/AppShell';
-import FastingTimerCard from '@/components/FastingTimerCard';
 import PastelDatePicker from '@/components/PastelDatePicker';
 import PastelInput from '@/components/PastelInput';
 import PastelModal, { scrollToInvalidField } from '@/components/PastelModal';
@@ -154,6 +153,16 @@ interface SuggestedMealItem {
 }
 
 const SUGGEST_PREFS = ['อะไรก็ได้', 'ของใน 7-11', 'ร้านตามสั่ง', 'โปรตีนสูง', 'เบาๆ แคลน้อย'];
+
+const IF_PLAN_OPTIONS: { value: string; label: string; desc: string }[] = [
+  { value: '', label: 'ไม่ได้ทำ IF', desc: 'กินตามปกติ' },
+  { value: '12/12', label: '12/12', desc: 'อด 12 ชม.' },
+  { value: '14/10', label: '14/10', desc: 'อด 14 ชม.' },
+  { value: '16/8', label: '16/8', desc: 'ยอดนิยม' },
+  { value: '18/6', label: '18/6', desc: 'อด 18 ชม.' },
+  { value: '20/4', label: '20/4', desc: 'อด 20 ชม.' },
+  { value: 'OMAD', label: 'OMAD', desc: 'วันละ 1 มื้อ' },
+];
 
 function DailyLogContent() {
   const { user } = useAuth();
@@ -565,6 +574,7 @@ function DailyLogContent() {
     log.exercises.length > 0 ||
     Boolean(log.restDayNote) ||
     log.waterMl > 0 ||
+    Boolean(log.ifPlan) ||
     Boolean(log.sleepHours);
 
   const handleGenerateSummary = async () => {
@@ -1274,7 +1284,7 @@ function DailyLogContent() {
                 onClick={() => setActiveModal('wellness')}
                 className="px-3 py-1.5 rounded-xl bg-white border border-sky-200 hover:bg-sky-50 text-sky-700 text-xs font-bold flex items-center gap-1 cursor-pointer"
               >
-                <SlidersHorizontal className="w-3.5 h-3.5" /> แก้ไข / จับเวลา IF
+                <SlidersHorizontal className="w-3.5 h-3.5" /> แก้ไข / เลือก IF
               </button>
             </div>
 
@@ -1285,7 +1295,9 @@ function DailyLogContent() {
                   <span className="text-xs font-medium text-slate-500">/ {waterTarget.toLocaleString()} มล.</span>
                 </span>
                 <span className="text-xs font-semibold text-slate-500">
-                  {log.sleepHours ? `😴 นอน ${log.sleepHours} ชม.` : 'ยังไม่กรอกการนอน'}
+                  {log.ifPlan ? `⏱️ IF ${log.ifPlan}` : ''}
+                  {log.ifPlan && log.sleepHours ? ' • ' : ''}
+                  {log.sleepHours ? `😴 ${log.sleepHours} ชม.` : !log.ifPlan ? 'ยังไม่กรอกการนอน / IF' : ''}
                 </span>
               </div>
               <div className="h-2.5 w-full rounded-full bg-sky-100 overflow-hidden mb-3">
@@ -1851,7 +1863,7 @@ function DailyLogContent() {
       <PastelModal
         open={activeModal === 'wellness'}
         onClose={() => setActiveModal(null)}
-        title="น้ำดื่ม, การนอนหลับ & ตัวจับเวลา IF"
+        title="น้ำดื่ม, การนอนหลับ & IF"
         subtitle="อัปเดตข้อมูลสุขภาพประจำวันแบบเรียลไทม์"
         icon={<Droplets className="w-5 h-5" />}
         maxWidthClass="max-w-xl"
@@ -1961,7 +1973,44 @@ function DailyLogContent() {
             </div>
           </div>
 
-          <FastingTimerCard />
+          {/* Simple 1-Tap Intermittent Fasting (IF) Plan Selector */}
+          <div className="p-4 rounded-3xl bg-[#F6F9FF] border border-[#DCEAFF] space-y-2.5">
+            <div className="flex items-center justify-between">
+              <h4 className="text-sm font-bold text-slate-900">⏱️ Intermittent Fasting (IF) วันนี้</h4>
+              {log.ifPlan && (
+                <span className="px-2.5 py-0.5 rounded-full bg-[#EEF4FF] text-[#3563E9] text-[11px] font-bold">
+                  IF {log.ifPlan}
+                </span>
+              )}
+            </div>
+            <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+              {IF_PLAN_OPTIONS.map((opt) => {
+                const active = (log.ifPlan || '') === opt.value;
+                return (
+                  <button
+                    key={opt.label}
+                    type="button"
+                    onClick={() =>
+                      persistLog(
+                        { ...log, ifPlan: opt.value || undefined },
+                        opt.value ? `บันทึกสูตร IF ${opt.label} แล้ว` : 'ยกเลิกการทำ IF วันนี้แล้ว'
+                      )
+                    }
+                    className={`p-2.5 rounded-2xl border text-center transition-all cursor-pointer ${
+                      active
+                        ? 'bg-[#4B7BF5] text-white border-[#4B7BF5] shadow-xs'
+                        : 'bg-white text-slate-700 border-[#DCEAFF] hover:bg-[#EEF4FF]'
+                    }`}
+                  >
+                    <p className="text-xs font-bold leading-tight">{opt.label}</p>
+                    <p className={`text-[10px] mt-0.5 ${active ? 'text-white/85' : 'text-slate-400'}`}>
+                      {opt.desc}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       </PastelModal>
 

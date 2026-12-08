@@ -101,6 +101,7 @@ export interface DailyLog {
   didExercise: boolean;
   restDayNote?: string;
   waterMl: number;
+  ifPlan?: string; // e.g., '16/8', '18/6', '14/10', '20/4', 'OMAD'
   sleepHours?: number;
   sleepQuality?: number; // 1-5
   mood?: 'great' | 'good' | 'okay' | 'tired' | 'stressed';
