@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import AppShell from '@/components/AppShell';
 import PastelInput from '@/components/PastelInput';
+import PastelSelect from '@/components/PastelSelect';
 import Toast from '@/components/Toast';
 import { useAuth } from '@/context/AuthContext';
 import { ActivityLevel, Gender, HealthGoal, UserProfile } from '@/types/health';
@@ -124,27 +125,22 @@ export default function SettingsPage() {
           />
 
           <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">เพศ</label>
-              <select
-                value={form.gender}
-                onChange={(e) => setForm({ ...form, gender: e.target.value as Gender })}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-sm outline-none focus:border-emerald-500"
-              >
-                <option value="male">ชาย</option>
-                <option value="female">หญิง</option>
-                <option value="other">ไม่ระบุ</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">อายุ (ปี)</label>
-              <input
-                type="number"
-                value={form.age}
-                onChange={(e) => setForm({ ...form, age: Number(e.target.value) })}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-sm outline-none focus:border-emerald-500"
-              />
-            </div>
+            <PastelSelect
+              label="เพศ"
+              value={form.gender}
+              onChange={(v) => setForm({ ...form, gender: v as Gender })}
+              options={[
+                { value: 'male', label: 'ชาย' },
+                { value: 'female', label: 'หญิง' },
+                { value: 'other', label: 'ไม่ระบุ' },
+              ]}
+            />
+            <PastelInput
+              label="อายุ (ปี)"
+              type="number"
+              value={form.age}
+              onChange={(v) => setForm({ ...form, age: Number(v) })}
+            />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
@@ -170,32 +166,28 @@ export default function SettingsPage() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">ระดับกิจกรรม</label>
-              <select
-                value={form.activityLevel}
-                onChange={(e) => setForm({ ...form, activityLevel: e.target.value as ActivityLevel })}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-sm outline-none focus:border-emerald-500"
-              >
-                <option value="sedentary">นั่งทำงานเป็นหลัก</option>
-                <option value="light">ออกกำลังกายเบาๆ (1-3 วัน/สัปดาห์)</option>
-                <option value="moderate">ออกกำลังกายปานกลาง (3-5 วัน/สัปดาห์)</option>
-                <option value="active">ออกกำลังกายหนัก (6-7 วัน/สัปดาห์)</option>
-                <option value="very_active">นักกีฬา / หนักมากทุกวัน</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">เป้าหมาย</label>
-              <select
-                value={form.goal}
-                onChange={(e) => setForm({ ...form, goal: e.target.value as HealthGoal })}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-sm outline-none focus:border-emerald-500"
-              >
-                <option value="lose">ลดน้ำหนัก / ลดไขมัน</option>
-                <option value="maintain">คงน้ำหนัก / สุขภาพดี</option>
-                <option value="gain">เพิ่มน้ำหนัก / สร้างกล้ามเนื้อ</option>
-              </select>
-            </div>
+            <PastelSelect
+              label="ระดับกิจกรรม"
+              value={form.activityLevel}
+              onChange={(v) => setForm({ ...form, activityLevel: v as ActivityLevel })}
+              options={[
+                { value: 'sedentary', label: 'นั่งทำงานเป็นหลัก' },
+                { value: 'light', label: 'ออกกำลังกายเบาๆ (1-3 วัน/สัปดาห์)' },
+                { value: 'moderate', label: 'ออกกำลังกายปานกลาง (3-5 วัน/สัปดาห์)' },
+                { value: 'active', label: 'ออกกำลังกายหนัก (6-7 วัน/สัปดาห์)' },
+                { value: 'very_active', label: 'นักกีฬา / หนักมากทุกวัน' },
+              ]}
+            />
+            <PastelSelect
+              label="เป้าหมาย"
+              value={form.goal}
+              onChange={(v) => setForm({ ...form, goal: v as HealthGoal })}
+              options={[
+                { value: 'lose', label: 'ลดน้ำหนัก / ลดไขมัน' },
+                { value: 'maintain', label: 'คงน้ำหนัก / สุขภาพดี' },
+                { value: 'gain', label: 'เพิ่มน้ำหนัก / สร้างกล้ามเนื้อ' },
+              ]}
+            />
           </div>
 
           {/* TDEE Box */}

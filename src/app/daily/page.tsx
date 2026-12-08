@@ -25,6 +25,7 @@ import AppShell from '@/components/AppShell';
 import FastingTimerCard from '@/components/FastingTimerCard';
 import PastelDatePicker from '@/components/PastelDatePicker';
 import PastelInput from '@/components/PastelInput';
+import PastelSelect from '@/components/PastelSelect';
 import Toast from '@/components/Toast';
 import { useAuth } from '@/context/AuthContext';
 import { getDailyLog, saveDailyLog } from '@/lib/storage';
@@ -560,17 +561,14 @@ function DailyLogContent() {
                         onChange={setMealName}
                       />
                     </div>
-                    <select
+                    <PastelSelect
                       value={mealType}
-                      onChange={(e) => setMealType(e.target.value as MealType)}
-                      className="px-3.5 py-2.5 rounded-2xl bg-[#F6F9FF] border border-[#DCEAFF] text-sm outline-none focus:border-[#4B7BF5]"
-                    >
-                      {Object.entries(MEAL_TYPE_LABELS).map(([k, v]) => (
-                        <option key={k} value={k}>
-                          {v}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(v) => setMealType(v as MealType)}
+                      options={Object.entries(MEAL_TYPE_LABELS).map(([k, v]) => ({
+                        value: k,
+                        label: v,
+                      }))}
+                    />
                   </div>
 
                   <div className="grid grid-cols-2 gap-2.5">
@@ -765,17 +763,11 @@ function DailyLogContent() {
                       className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-sm outline-none focus:border-emerald-500"
                     />
                     <div className="grid grid-cols-2 gap-2.5">
-                      <select
+                      <PastelSelect
                         value={exCategory}
-                        onChange={(e) => setExCategory(e.target.value)}
-                        className="px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-sm outline-none focus:border-emerald-500"
-                      >
-                        {WORKOUT_CATEGORIES.map((c) => (
-                          <option key={c} value={c}>
-                            {c}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={setExCategory}
+                        options={WORKOUT_CATEGORIES.map((c) => ({ value: c, label: c }))}
+                      />
                       <input
                         type="number"
                         placeholder="จำนวนท่า (กี่ท่า)"

@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { BrandMark } from '@/components/BrandLogo';
 import PastelInput from '@/components/PastelInput';
+import PastelSelect from '@/components/PastelSelect';
 import {
   Area,
   AreaChart,
@@ -375,28 +376,23 @@ export default function OnboardingPage() {
                 />
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">เพศ</label>
-                    <select
-                      value={gender}
-                      onChange={(e) => setGender(e.target.value as Gender)}
-                      className="w-full px-4 py-3 rounded-2xl bg-white border border-slate-200 focus:border-emerald-500 outline-none text-sm"
-                    >
-                      <option value="male">ชาย</option>
-                      <option value="female">หญิง</option>
-                      <option value="other">ไม่ระบุ</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">อายุ (ปี)</label>
-                    <input
-                      type="number"
-                      required
-                      value={age}
-                      onChange={(e) => setAge(e.target.value)}
-                      className="w-full px-4 py-3 rounded-2xl bg-white border border-slate-200 focus:border-emerald-500 outline-none text-sm"
-                    />
-                  </div>
+                  <PastelSelect
+                    label="เพศ"
+                    value={gender}
+                    onChange={(v) => setGender(v as Gender)}
+                    options={[
+                      { value: 'male', label: 'ชาย' },
+                      { value: 'female', label: 'หญิง' },
+                      { value: 'other', label: 'ไม่ระบุ' },
+                    ]}
+                  />
+                  <PastelInput
+                    label="อายุ (ปี)"
+                    type="number"
+                    required
+                    value={age}
+                    onChange={setAge}
+                  />
                 </div>
 
                 <div className="grid grid-cols-2 gap-3.5">
@@ -569,35 +565,25 @@ export default function OnboardingPage() {
                   </div>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-slate-500 mb-1">ระดับกิจกรรมประจำวัน</label>
-                  <select
-                    value={activityLevel}
-                    onChange={(e) => setActivityLevel(e.target.value as ActivityLevel)}
-                    className="w-full px-4 py-3 rounded-2xl bg-[#F6F9FF] border border-[#DCEAFF] focus:border-[#4B7BF5] focus:bg-white outline-none text-sm"
-                  >
-                    <option value="sedentary">นั่งทำงานเป็นหลัก (ไม่ออกกำลังกาย)</option>
-                    <option value="light">ออกกำลังกายเบาๆ (1–3 วัน/สัปดาห์)</option>
-                    <option value="moderate">ออกกำลังกายปานกลาง (3–5 วัน/สัปดาห์)</option>
-                    <option value="active">ออกกำลังกายหนัก (6–7 วัน/สัปดาห์)</option>
-                    <option value="very_active">นักกีฬา / หนักมากทุกวัน</option>
-                  </select>
-                </div>
+                <PastelSelect
+                  label="ระดับกิจกรรมประจำวัน"
+                  value={activityLevel}
+                  onChange={(v) => setActivityLevel(v as ActivityLevel)}
+                  options={[
+                    { value: 'sedentary', label: 'นั่งทำงานเป็นหลัก (ไม่ออกกำลังกาย)' },
+                    { value: 'light', label: 'ออกกำลังกายเบาๆ (1–3 วัน/สัปดาห์)' },
+                    { value: 'moderate', label: 'ออกกำลังกายปานกลาง (3–5 วัน/สัปดาห์)' },
+                    { value: 'active', label: 'ออกกำลังกายหนัก (6–7 วัน/สัปดาห์)' },
+                    { value: 'very_active', label: 'นักกีฬา / หนักมากทุกวัน' },
+                  ]}
+                />
 
-                <div>
-                  <label className="block text-xs font-semibold text-slate-500 mb-1">แนวทางการทานอาหาร</label>
-                  <select
-                    value={dietPreference}
-                    onChange={(e) => setDietPreference(e.target.value)}
-                    className="w-full px-4 py-3 rounded-2xl bg-[#F6F9FF] border border-[#DCEAFF] focus:border-[#4B7BF5] focus:bg-white outline-none text-sm"
-                  >
-                    {DIET_OPTIONS.map((d) => (
-                      <option key={d} value={d}>
-                        {d}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <PastelSelect
+                  label="แนวทางการทานอาหาร"
+                  value={dietPreference}
+                  onChange={setDietPreference}
+                  options={DIET_OPTIONS.map((d) => ({ value: d, label: d }))}
+                />
 
                 <PastelInput
                   label="ข้อจำกัดสุขภาพ / แพ้อาหาร (ไม่บังคับ)"
