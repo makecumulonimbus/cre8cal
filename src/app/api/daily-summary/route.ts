@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { GoogleGenAI } from '@google/genai';
 import { DailyAISummary, DailyLog, UserProfile } from '@/types/health';
+import { generateGeminiJson, getGeminiApiKey } from '@/lib/gemini';
 
 function buildRuleBasedSummary(log: DailyLog, profile: UserProfile): DailyAISummary {
   const calIn = log.meals.reduce((s, m) => s + (Number(m.calories) || 0), 0);
@@ -133,7 +133,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'ข้อมูลไม่ครบถ้วนสำหรับการสรุปรายวัน' }, { status: 400 });
     }
 
-    const apiKey = process.env.GEMINI_API_KEY;
+    const apiKey = getGeminiApiKey();
     if (!apiKey) {
       return NextResponse.json(buildRuleBasedSummary(log, profile));
     }
@@ -146,7 +146,6 @@ export async function POST(req: NextRequest) {
     const sugarG = log.meals.reduce((s, m) => s + (Number(m.sugarG) || 0), 0);
     const sodiumMg = log.meals.reduce((s, m) => s + (Number(m.sodiumMg) || 0), 0);
 
-    const ai = new GoogleGenAI({ apiKey });
     const prompt = `คุณคือโค้ชสุขภาพและนักโภชนาการส่วนตัว กรุณาสรุปผลสุขภาพประจำวันที่ ${log.date} ให้กับคุณ ${profile.displayName} เป็นภาษาไทยที่อบอุ่น เป็นกันเอง และนำไปปฏิบัติได้จริง
 
 ข้อมูลเป้าหมายผู้ใช้:
@@ -181,13 +180,9 @@ export async function POST(req: NextRequest) {
   "tomorrowTip": "คำแนะนำเฉพาะสำหรับวันพรุ่งนี้ 1-2 ประโยค"
 }`;
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      config: { responseMimeType: 'application/json' },
-    });
+    const { text: responseText } = await generateGeminiJson([{ text: prompt }]);
 
-    const parsed = extractJsonObject(response.text || '');
+    const parsed = extractJsonObject(responseText);
     if (!parsed) {
       return NextResponse.json(buildRuleBasedSummary(log, profile));
     }

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { GoogleGenAI } from '@google/genai';
+import { generateGeminiJson, getGeminiApiKey } from '@/lib/gemini';
 
 export interface MealSuggestion {
   name: string;
@@ -119,7 +119,7 @@ export async function POST(request: Request) {
     const goal = String(body.goal || 'lose');
     const recentMeals: string[] = Array.isArray(body.recentMeals) ? body.recentMeals.slice(0, 8) : [];
 
-    const apiKey = process.env.GEMINI_API_KEY;
+    const apiKey = getGeminiApiKey();
     if (!apiKey) {
       // Smart fallback filtered by remaining calories and preference
       const sorted = [...FALLBACK_THAI_MEALS].sort((a, b) => {
@@ -133,7 +133,6 @@ export async function POST(request: Request) {
       return NextResponse.json({ suggestions, isMock: true });
     }
 
-    const ai = new GoogleGenAI({ apiKey });
     const prompt = `คุณคือนักโภชนาการไทย (Cre8Cal AI) ช่วยแนะนำเมนูอาหารไทย 3 เมนูที่หาซื้อได้จริงในประเทศไทย สำหรับ "${mealTypeLabel}"
 
 เงื่อนไขของผู้ใช้ตอนนี้:
@@ -162,13 +161,7 @@ export async function POST(request: Request) {
   ]
 }`;
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      config: { responseMimeType: 'application/json' },
-    });
-
-    const rawText = response.text || '';
+    const { text: rawText } = await generateGeminiJson([{ text: prompt }]);
     const parsed = JSON.parse(rawText);
     const list: MealSuggestion[] = Array.isArray(parsed.suggestions) ? parsed.suggestions.slice(0, 3) : [];
 

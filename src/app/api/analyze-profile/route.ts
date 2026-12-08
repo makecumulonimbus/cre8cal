@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { GoogleGenAI } from '@google/genai';
 import { AIHealthPlan, ActivityLevel, Gender, HealthGoal } from '@/types/health';
 import { calculateBMI, calculateRecommendedCalories, getBMICategory } from '@/lib/healthUtils';
+import { generateGeminiJson, getGeminiApiKey } from '@/lib/gemini';
 
 interface AnalyzeProfileInput {
   displayName?: string;
@@ -130,12 +130,11 @@ export async function POST(req: NextRequest) {
     }
 
     const fallback = buildRuleBasedPlan(input);
-    const apiKey = process.env.GEMINI_API_KEY;
+    const apiKey = getGeminiApiKey();
     if (!apiKey) {
       return NextResponse.json(fallback);
     }
 
-    const ai = new GoogleGenAI({ apiKey });
     const bmi = calculateBMI(input.weightKg, input.heightCm);
     const prompt = `คุณคือโค้ชสุขภาพและนักโภชนาการส่วนตัว กรุณาวิเคราะห์ข้อมูลเริ่มต้นของผู้ใช้ใหม่และสร้างแผนสุขภาพเฉพาะบุคคลเป็นภาษาไทย
 
@@ -165,13 +164,9 @@ export async function POST(req: NextRequest) {
   "estimatedWeeklyChange": "อัตราการเปลี่ยนแปลงที่คาดหวังต่อสัปดาห์สั้นๆ"
 }`;
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      config: { responseMimeType: 'application/json' },
-    });
+    const { text: responseText } = await generateGeminiJson([{ text: prompt }]);
 
-    const parsed = extractJsonObject(response.text || '');
+    const parsed = extractJsonObject(responseText);
     if (!parsed) {
       return NextResponse.json(fallback);
     }

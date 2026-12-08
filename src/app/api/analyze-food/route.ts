@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { GoogleGenAI } from '@google/genai';
 import { FoodAnalysisResult, FoodItemCategory } from '@/types/health';
+import { generateGeminiJson, getGeminiApiKey } from '@/lib/gemini';
 
 const MOCK_FOOD_SAMPLES: Omit<FoodAnalysisResult, 'isMock'>[] = [
   {
@@ -86,7 +86,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'กรุณาอัปโหลดรูปภาพก่อนวิเคราะห์' }, { status: 400 });
     }
 
-    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    const apiKey = getGeminiApiKey();
 
     if (!apiKey) {
       if (mode === 'label') {
@@ -104,8 +104,6 @@ export async function POST(req: NextRequest) {
         isMock: true,
       });
     }
-
-    const ai = new GoogleGenAI({ apiKey });
 
     const prompt =
       mode === 'label'
@@ -146,42 +144,17 @@ ${hint ? `ข้อมูลเพิ่มเติมจากผู้ใช�
   "confidence": "สูง หรือ ปานกลาง หรือ ต่ำ"
 }`;
 
-    const contents = [
+    const { text: responseText } = await generateGeminiJson([
+      { text: prompt },
       {
-        role: 'user',
-        parts: [
-          { text: prompt },
-          {
-            inlineData: {
-              mimeType,
-              data: imageBase64,
-            },
-          },
-        ],
+        inlineData: {
+          mimeType,
+          data: imageBase64,
+        },
       },
-    ];
+    ]);
 
-    let response;
-    try {
-      response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
-        contents,
-        config: { responseMimeType: 'application/json' },
-      });
-    } catch (primaryErr) {
-      const msg = primaryErr instanceof Error ? primaryErr.message : String(primaryErr);
-      if (msg.includes('404') || msg.includes('not found') || msg.includes('503')) {
-        response = await ai.models.generateContent({
-          model: 'gemini-2.0-flash',
-          contents,
-          config: { responseMimeType: 'application/json' },
-        });
-      } else {
-        throw primaryErr;
-      }
-    }
-
-    const parsed = extractJsonObject(response.text || '');
+    const parsed = extractJsonObject(responseText);
     if (!parsed) throw new Error('ไม่สามารถแปลงผลลัพธ์จาก AI ได้');
 
     const catRaw = String(parsed.itemCategory || 'food');
