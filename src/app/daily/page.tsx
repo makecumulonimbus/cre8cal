@@ -178,11 +178,31 @@ function DailyLogContent() {
 
   const matchingLibraryFoods = React.useMemo(() => {
     const q = mealName.trim().toLowerCase();
-    if (!q) return [];
-    return foodLibrary.filter((f) => f.name.toLowerCase().includes(q)).slice(0, 5);
+    const fromDb = foodLibrary
+      .filter((f) => !q || f.name.toLowerCase().includes(q))
+      .map((f) => ({ ...f, source: 'db' as const }));
+
+    const dbKeys = new Set(fromDb.map((f) => normalizeFoodKey(f.name)));
+    const fromPresets = QUICK_FOOD_PRESETS.filter(
+      (p) => (!q || p.name.toLowerCase().includes(q)) && !dbKeys.has(normalizeFoodKey(p.name))
+    ).map((p) => ({
+      id: `preset_${normalizeFoodKey(p.name)}`,
+      name: p.name,
+      calories: p.calories,
+      proteinG: p.proteinG,
+      carbsG: p.carbsG,
+      fatG: p.fatG,
+      portion: '1 ที่',
+      mealType: p.mealType,
+      useCount: 0,
+      lastUsedAt: '',
+      source: 'preset' as const,
+    }));
+
+    return [...fromDb, ...fromPresets].slice(0, 6);
   }, [foodLibrary, mealName]);
 
-  const applySavedFoodToForm = (item: SavedFoodItem) => {
+  const applySavedFoodToForm = (item: SavedFoodItem & { source?: 'db' | 'preset' }) => {
     setMealName(item.name);
     setMealCalories(String(item.calories));
     setMealProtein(String(item.proteinG));
@@ -192,7 +212,11 @@ function DailyLogContent() {
     if (item.mealType) setMealType(item.mealType);
     if (item.imagePreview) setPhotoPreview(item.imagePreview);
     setPhotoHash(item.imageHash || null);
-    setAiFoodTip(`ดึงข้อมูลจากคลังอาหารใน DB ของคุณ (เคยบันทึกแล้ว ${item.useCount} ครั้ง) ⚡`);
+    setAiFoodTip(
+      item.source === 'preset'
+        ? `ดึงข้อมูลเมนูมาตรฐาน "${item.name}" ให้เรียบร้อย สามารถปรับแก้แคลอรี่ก่อนบันทึกได้ครับ`
+        : `ดึงข้อมูลจากคลังอาหารใน DB ของคุณ (เคยบันทึกแล้ว ${item.useCount} ครั้ง) ⚡`
+    );
     setShowSuggestions(false);
   };
 
@@ -646,21 +670,35 @@ function DailyLogContent() {
                         }}
                       />
                       {showSuggestions && matchingLibraryFoods.length > 0 && (
-                        <div className="absolute left-0 right-0 mt-1.5 z-40 rounded-2xl bg-white/95 backdrop-blur-xl border border-[#DCEAFF] shadow-xl overflow-hidden">
+                        <div className="absolute left-0 right-0 mt-1.5 z-40 rounded-2xl bg-white/95 backdrop-blur-xl border border-[#DCEAFF] shadow-xl overflow-hidden max-h-64 overflow-y-auto">
                           <div className="px-3 py-1.5 bg-[#EEF4FF] text-[10px] font-bold text-[#3563E9]">
-                            ⚡ พบในคลังอาหารเดิมของคุณ (กดเพื่อดึงค่าจาก DB)
+                            ⚡ เลือกเมนูเพื่อเติมแคลอรี่อัตโนมัติ (จาก DB ของคุณ &amp; เมนูแนะนำ)
                           </div>
                           {matchingLibraryFoods.map((item) => (
                             <button
                               key={item.id}
                               type="button"
-                              onMouseDown={() => applySavedFoodToForm(item)}
-                              className="w-full text-left px-3.5 py-2.5 hover:bg-[#F6F9FF] border-t border-[#F1F5FD] flex items-center justify-between gap-2 cursor-pointer"
+                              onPointerDown={(e) => {
+                                e.preventDefault();
+                                applySavedFoodToForm(item);
+                              }}
+                              className="w-full text-left px-3.5 py-2.5 hover:bg-[#F6F9FF] active:bg-[#EEF4FF] border-t border-[#F1F5FD] flex items-center justify-between gap-2 cursor-pointer"
                             >
                               <div className="min-w-0">
-                                <p className="text-xs font-bold text-slate-800 truncate">{item.name}</p>
+                                <div className="flex items-center gap-1.5">
+                                  <p className="text-xs font-bold text-slate-800 truncate">{item.name}</p>
+                                  <span
+                                    className={`px-1.5 py-0.5 rounded text-[9px] font-bold shrink-0 ${
+                                      item.source === 'db'
+                                        ? 'bg-[#E1F7EC] text-[#0F825C]'
+                                        : 'bg-[#EEF4FF] text-[#3B68D8]'
+                                    }`}
+                                  >
+                                    {item.source === 'db' ? `DB • ${item.useCount}x` : 'แนะนำ'}
+                                  </span>
+                                </div>
                                 <p className="text-[10px] text-slate-400">
-                                  P {item.proteinG}g / C {item.carbsG}g / F {item.fatG}g • เคยกิน {item.useCount} ครั้ง
+                                  P {item.proteinG}g / C {item.carbsG}g / F {item.fatG}g
                                 </p>
                               </div>
                               <span className="text-xs font-bold text-[#4B7BF5] shrink-0">
