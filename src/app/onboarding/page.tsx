@@ -437,36 +437,57 @@ export default function OnboardingPage() {
                 </div>
 
                 {bmi > 0 && (
-                  <div className="flex items-center justify-between p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200/80">
+                  <div
+                    className={`flex items-center justify-between p-4 rounded-2xl border ${
+                      bmiInfo.color === 'success'
+                        ? 'bg-[#EFFBF5] border-[#CBEFD9]'
+                        : bmiInfo.color === 'warning'
+                        ? 'bg-[#FDF8EE] border-[#F7E8CC]'
+                        : bmiInfo.color === 'error'
+                        ? 'bg-[#FFF3F5] border-[#FFE0E6]'
+                        : 'bg-[#F1F6FF] border-[#DCEAFF]'
+                    }`}
+                  >
                     <span className="text-sm text-slate-700">
-                      ค่า BMI ปัจจุบันของคุณ: <strong className="text-emerald-800 text-base">{bmi}</strong>
+                      ค่า BMI ปัจจุบันของคุณ:{' '}
+                      <strong className="text-slate-900 text-base">{bmi}</strong>
                     </span>
-                    <span className="px-3 py-1 rounded-full text-xs font-semibold bg-white text-emerald-700 shadow-xs">
+                    <span
+                      className={`px-3 py-1 rounded-full text-xs font-semibold bg-white shadow-2xs ${
+                        bmiInfo.color === 'success'
+                          ? 'text-[#0F825C]'
+                          : bmiInfo.color === 'warning'
+                          ? 'text-[#9A641A]'
+                          : bmiInfo.color === 'error'
+                          ? 'text-[#C94160]'
+                          : 'text-[#3B68D8]'
+                      }`}
+                    >
                       {bmiInfo.label}
                     </span>
                   </div>
                 )}
 
-                <div className="flex justify-between items-center pt-2">
+                <div className="flex flex-col-reverse sm:flex-row sm:justify-between sm:items-center gap-2.5 pt-2">
                   {user.onboardingCompleted ? (
                     <button
                       type="button"
                       onClick={() => router.push('/dashboard')}
-                      className="text-sm font-medium text-slate-500 hover:text-slate-800 cursor-pointer"
+                      className="w-full sm:w-auto px-5 py-3 rounded-full bg-[#F1F6FF] hover:bg-[#DCEAFF] text-[#3563E9] text-sm font-semibold whitespace-nowrap cursor-pointer"
                     >
                       ยกเลิก / กลับหน้าหลัก
                     </button>
                   ) : (
-                    <div />
+                    <div className="hidden sm:block" />
                   )}
                   <motion.button
                     whileHover={{ scale: 1.02 }}
                     whileTap={{ scale: 0.97 }}
                     onClick={handleNext}
-                    className="px-6 py-3 rounded-full bg-gradient-to-r from-[#4B7BF5] to-[#6FA0FF] text-white font-semibold text-sm shadow-lg shadow-[#4B7BF5]/25 flex items-center gap-2 cursor-pointer"
+                    className="w-full sm:w-auto px-6 py-3.5 rounded-full bg-gradient-to-r from-[#4B7BF5] to-[#6FA0FF] text-white font-semibold text-sm shadow-lg shadow-[#4B7BF5]/25 flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
                   >
                     ถัดไป: ตั้งเป้าหมาย
-                    <ArrowRight className="w-4 h-4" />
+                    <ArrowRight className="w-4 h-4 shrink-0" />
                   </motion.button>
                 </div>
               </motion.div>
