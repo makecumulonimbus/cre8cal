@@ -38,7 +38,7 @@ export default function Toast({ message, type = 'success', onClose, duration = 3
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: -20, scale: 0.94 }}
           transition={{ type: 'spring', stiffness: 420, damping: 28 }}
-          className="fixed top-5 left-1/2 -translate-x-1/2 z-[100] w-[92%] max-w-md pointer-events-auto"
+          className="fixed top-[74px] md:top-5 left-1/2 -translate-x-1/2 z-[120] w-[92%] max-w-md pointer-events-auto"
         >
           <div
             className={`flex items-center gap-3 px-4 py-3.5 rounded-2xl border backdrop-blur-xl shadow-xl ${styles[type]}`}

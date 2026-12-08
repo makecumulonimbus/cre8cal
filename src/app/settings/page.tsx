@@ -21,7 +21,7 @@ import { ActivityLevel, Gender, HealthGoal, UserProfile } from '@/types/health';
 import { calculateRecommendedCalories } from '@/lib/healthUtils';
 
 export default function SettingsPage() {
-  const { user, updateUserProfile, isFirebaseReady } = useAuth();
+  const { user, updateUserProfile } = useAuth();
   const router = useRouter();
   const [form, setForm] = useState<UserProfile | null>(null);
   const [newTime, setNewTime] = useState('20:30');
@@ -341,19 +341,10 @@ export default function SettingsPage() {
             <button
               type="button"
               onClick={handleTestNotification}
-              className="w-full py-3 rounded-2xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+              className="w-full py-3 rounded-full bg-[#FDF8EE] hover:bg-[#FAF0DC] border border-[#F7E8CC] text-[#9A641A] font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Send className="w-3.5 h-3.5" /> ทดสอบส่งแจ้งเตือนทันที
             </button>
-          </div>
-
-          <div className="glass-card rounded-3xl p-5">
-            <h3 className="text-xs font-bold text-slate-900 mb-1.5">สถานะการเชื่อมต่อระบบ</h3>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              {isFirebaseReady
-                ? 'เชื่อมต่อ Firebase Authentication และ Cloud Firestore เรียบร้อยแล้ว ข้อมูลของคุณจะซิงค์อัตโนมัติทุกอุปกรณ์'
-                : 'ยังไม่ได้ตั้งค่า Firebase ใน .env.local'}
-            </p>
           </div>
         </div>
       </form>
