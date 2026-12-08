@@ -86,7 +86,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'กรุณาอัปโหลดรูปภาพก่อนวิเคราะห์' }, { status: 400 });
     }
 
-    const apiKey = process.env.GEMINI_API_KEY;
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
 
     if (!apiKey) {
       if (mode === 'label') {
@@ -146,26 +146,40 @@ ${hint ? `ข้อมูลเพิ่มเติมจากผู้ใช�
   "confidence": "สูง หรือ ปานกลาง หรือ ต่ำ"
 }`;
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: [
-        {
-          role: 'user',
-          parts: [
-            { text: prompt },
-            {
-              inlineData: {
-                mimeType,
-                data: imageBase64,
-              },
+    const contents = [
+      {
+        role: 'user',
+        parts: [
+          { text: prompt },
+          {
+            inlineData: {
+              mimeType,
+              data: imageBase64,
             },
-          ],
-        },
-      ],
-      config: {
-        responseMimeType: 'application/json',
+          },
+        ],
       },
-    });
+    ];
+
+    let response;
+    try {
+      response = await ai.models.generateContent({
+        model: 'gemini-2.5-flash',
+        contents,
+        config: { responseMimeType: 'application/json' },
+      });
+    } catch (primaryErr) {
+      const msg = primaryErr instanceof Error ? primaryErr.message : String(primaryErr);
+      if (msg.includes('404') || msg.includes('not found') || msg.includes('503')) {
+        response = await ai.models.generateContent({
+          model: 'gemini-2.0-flash',
+          contents,
+          config: { responseMimeType: 'application/json' },
+        });
+      } else {
+        throw primaryErr;
+      }
+    }
 
     const parsed = extractJsonObject(response.text || '');
     if (!parsed) throw new Error('ไม่สามารถแปลงผลลัพธ์จาก AI ได้');
@@ -194,10 +208,12 @@ ${hint ? `ข้อมูลเพิ่มเติมจากผู้ใช�
     return NextResponse.json(result);
   } catch (error) {
     console.error('Food/Label analysis error:', error);
+    const errMsg = error instanceof Error ? error.message : String(error);
     const fallback = mode === 'label' ? MOCK_LABEL_SAMPLE : MOCK_FOOD_SAMPLES[0];
     return NextResponse.json({
       ...fallback,
       confidence: 'โหมดสำรอง (เชื่อมต่อ Gemini ไม่สำเร็จ)',
+      debugError: errMsg.slice(0, 220),
       isMock: true,
     });
   }
