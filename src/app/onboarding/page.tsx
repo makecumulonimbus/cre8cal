@@ -44,7 +44,11 @@ import {
   getTodayStr,
 } from '@/lib/healthUtils';
 
-const STEPS = ['ข้อมูลร่างกาย', 'เป้าหมาย & ไลฟ์สไตล์', 'AI วิเคราะห์ & สร้างแผน'];
+const STEPS = [
+  { full: 'ข้อมูลร่างกาย', short: 'ร่างกาย' },
+  { full: 'เป้าหมาย & ไลฟ์สไตล์', short: 'เป้าหมาย' },
+  { full: 'AI วิเคราะห์ & สร้างแผน', short: 'แผน AI' },
+];
 
 const DIET_OPTIONS = [
   'ทานปกติ (สมดุลทุกหมู่)',
@@ -275,27 +279,27 @@ export default function OnboardingPage() {
 
       <div className="relative z-10 max-w-3xl mx-auto">
         {/* Header */}
-        <div className="flex items-center justify-center gap-3 mb-6 text-center">
-          <BrandMark size={44} />
-          <div className="text-left">
-            <h1 className="text-xl sm:text-2xl font-bold text-slate-800">
-              ตั้งค่าเริ่มต้น &amp; วิเคราะห์แผนด้วย AI
+        <div className="flex items-center gap-3 mb-5">
+          <BrandMark size={42} />
+          <div className="min-w-0">
+            <h1 className="text-lg sm:text-2xl font-bold text-slate-800 leading-snug">
+              ตั้งค่าเริ่มต้นกับ AI Coach
             </h1>
-            <p className="text-xs text-slate-500">
-              กรอกข้อมูล 1 นาที เพื่อสร้างแผนแคลอรี่ สารอาหาร และเส้นทางสู่เป้าหมายเฉพาะคุณ
+            <p className="text-xs text-slate-500 leading-relaxed">
+              กรอกข้อมูล 1 นาที เพื่อสร้างแผนแคลอรี่และเส้นทางสู่เป้าหมาย
             </p>
           </div>
         </div>
 
-        {/* Step Indicator */}
-        <div className="grid grid-cols-3 gap-2 mb-6">
-          {STEPS.map((label, i) => {
+        {/* Step Indicator (Responsive: stacked on mobile, horizontal on sm+) */}
+        <div className="grid grid-cols-3 gap-2 mb-5">
+          {STEPS.map((step, i) => {
             const done = i < activeStep;
             const current = i === activeStep;
             return (
               <div
-                key={label}
-                className={`p-3 rounded-2xl border transition-all ${
+                key={step.short}
+                className={`px-2 py-2.5 sm:p-3 rounded-2xl border transition-all ${
                   current
                     ? 'bg-white shadow-md border-[#4B7BF5]'
                     : done
@@ -303,7 +307,7 @@ export default function OnboardingPage() {
                     : 'bg-white/60 border-white/80'
                 }`}
               >
-                <div className="flex items-center gap-2">
+                <div className="flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-1 sm:gap-2 text-center sm:text-left">
                   <span
                     className={`w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center shrink-0 ${
                       done || current
@@ -314,11 +318,12 @@ export default function OnboardingPage() {
                     {done ? '✓' : i + 1}
                   </span>
                   <span
-                    className={`text-xs font-semibold truncate ${
+                    className={`text-[11px] sm:text-xs font-semibold leading-tight ${
                       current ? 'text-slate-800' : done ? 'text-[#3563E9]' : 'text-slate-400'
                     }`}
                   >
-                    {label}
+                    <span className="sm:hidden">{step.short}</span>
+                    <span className="hidden sm:inline">{step.full}</span>
                   </span>
                 </div>
               </div>
@@ -499,8 +504,8 @@ export default function OnboardingPage() {
                         onClick={() => setGoal(opt.value as HealthGoal)}
                         className={`text-left p-4 rounded-2xl border-2 transition-all cursor-pointer ${
                           selected
-                            ? 'border-emerald-500 bg-emerald-50/70 shadow-md shadow-emerald-500/10'
-                            : 'border-slate-200 bg-white hover:border-emerald-200'
+                            ? 'border-[#4B7BF5] bg-[#EEF4FF] shadow-md shadow-[#4B7BF5]/10'
+                            : 'border-[#E6EEFF] bg-white hover:border-[#BFD6FF]'
                         }`}
                       >
                         <div className="text-2xl mb-1">{opt.emoji}</div>
@@ -534,11 +539,11 @@ export default function OnboardingPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">ระดับกิจกรรมประจำวัน</label>
+                  <label className="block text-xs font-semibold text-slate-500 mb-1">ระดับกิจกรรมประจำวัน</label>
                   <select
                     value={activityLevel}
                     onChange={(e) => setActivityLevel(e.target.value as ActivityLevel)}
-                    className="w-full px-4 py-3 rounded-2xl bg-white border border-slate-200 focus:border-emerald-500 outline-none text-sm"
+                    className="w-full px-4 py-3 rounded-2xl bg-[#F6F9FF] border border-[#DCEAFF] focus:border-[#4B7BF5] focus:bg-white outline-none text-sm"
                   >
                     <option value="sedentary">นั่งทำงานเป็นหลัก (ไม่ออกกำลังกาย)</option>
                     <option value="light">ออกกำลังกายเบาๆ (1–3 วัน/สัปดาห์)</option>
@@ -549,11 +554,11 @@ export default function OnboardingPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">แนวทางการทานอาหาร</label>
+                  <label className="block text-xs font-semibold text-slate-500 mb-1">แนวทางการทานอาหาร</label>
                   <select
                     value={dietPreference}
                     onChange={(e) => setDietPreference(e.target.value)}
-                    className="w-full px-4 py-3 rounded-2xl bg-white border border-slate-200 focus:border-emerald-500 outline-none text-sm"
+                    className="w-full px-4 py-3 rounded-2xl bg-[#F6F9FF] border border-[#DCEAFF] focus:border-[#4B7BF5] focus:bg-white outline-none text-sm"
                   >
                     {DIET_OPTIONS.map((d) => (
                       <option key={d} value={d}>
@@ -563,35 +568,29 @@ export default function OnboardingPage() {
                   </select>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">
-                    ข้อจำกัดสุขภาพ / แพ้อาหาร (ไม่บังคับ)
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="เช่น เจ็บเข่า, แพ้นมวัว, นอนดึก"
-                    value={healthConditions}
-                    onChange={(e) => setHealthConditions(e.target.value)}
-                    className="w-full px-4 py-3 rounded-2xl bg-white border border-slate-200 focus:border-emerald-500 outline-none text-sm"
-                  />
-                </div>
+                <PastelInput
+                  label="ข้อจำกัดสุขภาพ / แพ้อาหาร (ไม่บังคับ)"
+                  placeholder="เช่น เจ็บเข่า, แพ้นมวัว, นอนดึก"
+                  value={healthConditions}
+                  onChange={setHealthConditions}
+                />
 
-                <div className="flex justify-between items-center pt-2">
+                <div className="flex flex-col-reverse sm:flex-row sm:justify-between gap-2.5 pt-2">
                   <button
                     type="button"
                     onClick={() => setActiveStep(0)}
-                    className="px-4 py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm flex items-center gap-1.5 cursor-pointer"
+                    className="w-full sm:w-auto px-5 py-3 rounded-full bg-[#F1F6FF] hover:bg-[#DCEAFF] text-[#3563E9] font-semibold text-sm flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
                   >
-                    <ArrowLeft className="w-4 h-4" /> ย้อนกลับ
+                    <ArrowLeft className="w-4 h-4 shrink-0" /> ย้อนกลับ
                   </button>
                   <motion.button
                     whileHover={{ scale: 1.02 }}
                     whileTap={{ scale: 0.97 }}
                     onClick={handleNext}
-                    className="px-6 py-3 rounded-2xl bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-600 text-white font-semibold text-sm shadow-xl shadow-emerald-500/30 flex items-center gap-2 cursor-pointer"
+                    className="w-full sm:w-auto px-6 py-3.5 rounded-full bg-gradient-to-r from-[#4B7BF5] to-[#6FA0FF] text-white font-semibold text-sm shadow-lg shadow-[#4B7BF5]/25 flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
                   >
-                    <Sparkles className="w-4 h-4" />
-                    ให้ AI วิเคราะห์ & สร้างแผน
+                    <Sparkles className="w-4 h-4 shrink-0" />
+                    ให้ AI วิเคราะห์ &amp; สร้างแผน
                   </motion.button>
                 </div>
               </motion.div>
@@ -776,7 +775,7 @@ export default function OnboardingPage() {
                         whileTap={{ scale: 0.97 }}
                         disabled={saving}
                         onClick={handleConfirm}
-                        className="px-6 py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-600 text-white font-semibold text-sm shadow-xl shadow-emerald-500/30 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                        className="w-full sm:w-auto px-6 py-3.5 rounded-full bg-gradient-to-r from-[#4B7BF5] to-[#6FA0FF] text-white font-semibold text-sm shadow-lg shadow-[#4B7BF5]/25 flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer disabled:opacity-60"
                       >
                         {saving ? (
                           <Loader2 className="w-4 h-4 animate-spin" />
