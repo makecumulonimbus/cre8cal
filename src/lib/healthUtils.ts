@@ -232,3 +232,36 @@ export function generateId(): string {
   }
   return `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 }
+
+/**
+ * Normalize a Thai/English food name into a safe Firestore document ID
+ * so duplicate dishes map to the same record in `foodLibrary`.
+ */
+export function normalizeFoodKey(name: string): string {
+  const cleaned = name
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, '_')
+    .replace(/[\/.#$\[\]]/g, '');
+  return cleaned.slice(0, 120) || `food_${Date.now()}`;
+}
+
+/**
+ * Compute a fast SHA-256 hex digest of a base64 image string in the browser
+ * so re-uploading the same photo hits the Firestore cache with 0 AI calls.
+ */
+export async function computeImageHash(base64: string): Promise<string> {
+  if (typeof crypto !== 'undefined' && crypto.subtle) {
+    const encoded = new TextEncoder().encode(base64);
+    const hashBuf = await crypto.subtle.digest('SHA-256', encoded);
+    return Array.from(new Uint8Array(hashBuf))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+  // Simple fallback hash
+  let h = 0;
+  for (let i = 0; i < base64.length; i++) {
+    h = (Math.imul(31, h) + base64.charCodeAt(i)) | 0;
+  }
+  return `fb_${Math.abs(h)}`;
+}

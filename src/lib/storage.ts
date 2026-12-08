@@ -9,8 +9,8 @@ import {
   orderBy,
 } from 'firebase/firestore';
 import { db, isFirebaseConfigured } from './firebase';
-import { BodyMetric, DailyLog, UserProfile } from '@/types/health';
-import { createEmptyDailyLog } from './healthUtils';
+import { BodyMetric, DailyLog, SavedFoodItem, UserProfile } from '@/types/health';
+import { createEmptyDailyLog, normalizeFoodKey } from './healthUtils';
 
 function ensureDb() {
   if (!isFirebaseConfigured || !db) {
@@ -133,4 +133,40 @@ export async function deleteBodyMetric(uid: string, metricId: string): Promise<v
   const firestore = ensureDb();
   const ref = doc(firestore, 'users', uid, 'bodyMetrics', metricId);
   await deleteDoc(ref);
+}
+
+// ==================== PERSONAL FOOD LIBRARY (AI CACHE & HISTORY) ====================
+
+export async function getFoodLibrary(uid: string): Promise<SavedFoodItem[]> {
+  const firestore = ensureDb();
+  const colRef = collection(firestore, 'users', uid, 'foodLibrary');
+  const snap = await getDocs(colRef);
+  const items = snap.docs.map((d) => d.data() as SavedFoodItem);
+  return items.sort(
+    (a, b) => (b.useCount || 0) - (a.useCount || 0) || b.lastUsedAt.localeCompare(a.lastUsedAt)
+  );
+}
+
+export async function upsertFoodLibraryItem(
+  uid: string,
+  input: Omit<SavedFoodItem, 'id' | 'useCount' | 'lastUsedAt'>
+): Promise<SavedFoodItem> {
+  const firestore = ensureDb();
+  const id = normalizeFoodKey(input.name);
+  const ref = doc(firestore, 'users', uid, 'foodLibrary', id);
+  const existingSnap = await getDoc(ref);
+  const prev = existingSnap.exists() ? (existingSnap.data() as SavedFoodItem) : null;
+
+  const item = stripUndefined<SavedFoodItem>({
+    ...prev,
+    ...input,
+    id,
+    imagePreview: input.imagePreview || prev?.imagePreview,
+    imageHash: input.imageHash || prev?.imageHash,
+    useCount: (prev?.useCount || 0) + 1,
+    lastUsedAt: new Date().toISOString(),
+  });
+
+  await setDoc(ref, item, { merge: true });
+  return item;
 }

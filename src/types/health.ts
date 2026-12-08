@@ -125,3 +125,19 @@ export interface FoodAnalysisResult {
   confidence: string;
   isMock?: boolean;
 }
+
+export interface SavedFoodItem {
+  id: string; // normalized key from food name
+  name: string;
+  calories: number;
+  proteinG: number;
+  carbsG: number;
+  fatG: number;
+  portion?: string;
+  mealType?: MealType;
+  imagePreview?: string;
+  imageHash?: string;
+  aiAnalyzed?: boolean;
+  useCount: number;
+  lastUsedAt: string;
+}

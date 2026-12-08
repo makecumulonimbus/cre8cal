@@ -28,7 +28,7 @@ import PastelInput from '@/components/PastelInput';
 import PastelSelect from '@/components/PastelSelect';
 import Toast from '@/components/Toast';
 import { useAuth } from '@/context/AuthContext';
-import { getDailyLog, saveDailyLog } from '@/lib/storage';
+import { getDailyLog, getFoodLibrary, saveDailyLog, upsertFoodLibraryItem } from '@/lib/storage';
 import {
   DailyAISummary,
   DailyLog,
@@ -36,9 +36,11 @@ import {
   FoodAnalysisResult,
   MealEntry,
   MealType,
+  SavedFoodItem,
 } from '@/types/health';
 import {
   compressImageFile,
+  computeImageHash,
   createEmptyDailyLog,
   formatDateKey,
   formatThaiDate,
@@ -48,6 +50,7 @@ import {
   getTotalCaloriesIn,
   getTotalMacros,
   isDayComplete,
+  normalizeFoodKey,
   parseDateKey,
 } from '@/lib/healthUtils';
 
@@ -119,8 +122,13 @@ function DailyLogContent() {
   const [mealPortion, setMealPortion] = useState('');
   const [photoHint, setPhotoHint] = useState('');
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [photoHash, setPhotoHash] = useState<string | null>(null);
   const [aiFoodTip, setAiFoodTip] = useState<string | null>(null);
   const [analyzingPhoto, setAnalyzingPhoto] = useState(false);
+
+  // Personal Food Library from Firestore (DB cache + autocomplete)
+  const [foodLibrary, setFoodLibrary] = useState<SavedFoodItem[]>([]);
+  const [showSuggestions, setShowSuggestions] = useState(false);
 
   // Exercise
   const [exName, setExName] = useState('');
@@ -159,6 +167,35 @@ function DailyLogContent() {
     loadLog(date);
   }, [date, loadLog]);
 
+  useEffect(() => {
+    if (!user) return;
+    getFoodLibrary(user.uid)
+      .then(setFoodLibrary)
+      .catch(() => {
+        // ignore
+      });
+  }, [user]);
+
+  const matchingLibraryFoods = React.useMemo(() => {
+    const q = mealName.trim().toLowerCase();
+    if (!q) return [];
+    return foodLibrary.filter((f) => f.name.toLowerCase().includes(q)).slice(0, 5);
+  }, [foodLibrary, mealName]);
+
+  const applySavedFoodToForm = (item: SavedFoodItem) => {
+    setMealName(item.name);
+    setMealCalories(String(item.calories));
+    setMealProtein(String(item.proteinG));
+    setMealCarbs(String(item.carbsG));
+    setMealFat(String(item.fatG));
+    setMealPortion(item.portion || '');
+    if (item.mealType) setMealType(item.mealType);
+    if (item.imagePreview) setPhotoPreview(item.imagePreview);
+    setPhotoHash(item.imageHash || null);
+    setAiFoodTip(`ดึงข้อมูลจากคลังอาหารใน DB ของคุณ (เคยบันทึกแล้ว ${item.useCount} ครั้ง) ⚡`);
+    setShowSuggestions(false);
+  };
+
   const persistLog = async (nextLog: DailyLog, msg?: string) => {
     if (!user) return;
     setLog(nextLog);
@@ -185,6 +222,26 @@ function DailyLogContent() {
     try {
       const { dataUrl, base64, mimeType } = await compressImageFile(file, 720, 0.78);
       setPhotoPreview(dataUrl);
+
+      // 1. Check DB cache by image SHA-256 hash or exact hint name BEFORE calling Gemini AI
+      const imgHash = await computeImageHash(base64);
+      setPhotoHash(imgHash);
+
+      const hintKey = photoHint.trim() ? normalizeFoodKey(photoHint) : '';
+      const cached =
+        foodLibrary.find((f) => f.imageHash && f.imageHash === imgHash) ||
+        (hintKey ? foodLibrary.find((f) => f.id === hintKey) : undefined);
+
+      if (cached) {
+        applySavedFoodToForm({ ...cached, imagePreview: dataUrl });
+        setToast({
+          msg: `พบข้อมูล "${cached.name}" ใน DB ของคุณแล้ว ดึงค่าเดิมมาให้ทันที (ไม่เสียโควต้า AI!) ⚡`,
+          type: 'info',
+        });
+        return;
+      }
+
+      // 2. Not in DB yet -> call Gemini Vision API
       const res = await fetch('/api/analyze-food', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -201,7 +258,7 @@ function DailyLogContent() {
       setAiFoodTip(
         `${data.healthTip}${data.isMock ? ' (โหมดจำลอง — ใส่ GEMINI_API_KEY ใน .env.local เพื่อวิเคราะห์รูปจริง)' : ''}`
       );
-      setToast({ msg: 'AI วิเคราะห์รูปอาหารเสร็จแล้ว! ตรวจสอบแล้วกดบันทึกได้เลยครับ', type: 'info' });
+      setToast({ msg: 'AI วิเคราะห์รูปอาหารเสร็จแล้ว! ตรวจสอบแล้วกดบันทึกเพื่อเก็บลงคลัง DB ได้เลยครับ', type: 'info' });
     } catch {
       setToast({ msg: 'ไม่สามารถวิเคราะห์รูปภาพได้ กรุณาลองใหม่', type: 'error' });
     } finally {
@@ -230,6 +287,27 @@ function DailyLogContent() {
       createdAt: new Date().toISOString(),
     };
     await persistLog({ ...log, meals: [...log.meals, newMeal] }, `บันทึก "${newMeal.name}" (${newMeal.calories} kcal) แล้ว!`);
+
+    // Also save/update in Firestore Personal Food Library so future duplicate meals read from DB
+    if (user) {
+      upsertFoodLibraryItem(user.uid, {
+        name: newMeal.name,
+        calories: newMeal.calories,
+        proteinG: newMeal.proteinG,
+        carbsG: newMeal.carbsG,
+        fatG: newMeal.fatG,
+        portion: newMeal.portion,
+        mealType: newMeal.mealType,
+        imagePreview: newMeal.imagePreview,
+        imageHash: photoHash || undefined,
+        aiAnalyzed: newMeal.aiAnalyzed,
+      })
+        .then(() => getFoodLibrary(user.uid).then(setFoodLibrary))
+        .catch(() => {
+          // non-blocking cache update
+        });
+    }
+
     setMealName('');
     setMealCalories('');
     setMealProtein('');
@@ -238,7 +316,9 @@ function DailyLogContent() {
     setMealPortion('');
     setPhotoHint('');
     setPhotoPreview(null);
+    setPhotoHash(null);
     setAiFoodTip(null);
+    setShowSuggestions(false);
   };
 
   const handleQuickAddFood = async (preset: (typeof QUICK_FOOD_PRESETS)[number]) => {
@@ -553,13 +633,43 @@ function DailyLogContent() {
 
                 <form onSubmit={handleAddMeal} className="space-y-3">
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                    <div className="sm:col-span-2">
+                    <div className="sm:col-span-2 relative">
                       <PastelInput
                         required
-                        placeholder="ชื่อเมนูอาหาร"
+                        placeholder="ชื่อเมนูอาหาร (พิมพ์ค้นหาจากคลังเดิมใน DB ได้)"
                         value={mealName}
-                        onChange={setMealName}
+                        onFocus={() => setShowSuggestions(true)}
+                        onBlur={() => setTimeout(() => setShowSuggestions(false), 180)}
+                        onChange={(v) => {
+                          setMealName(v);
+                          setShowSuggestions(true);
+                        }}
                       />
+                      {showSuggestions && matchingLibraryFoods.length > 0 && (
+                        <div className="absolute left-0 right-0 mt-1.5 z-40 rounded-2xl bg-white/95 backdrop-blur-xl border border-[#DCEAFF] shadow-xl overflow-hidden">
+                          <div className="px-3 py-1.5 bg-[#EEF4FF] text-[10px] font-bold text-[#3563E9]">
+                            ⚡ พบในคลังอาหารเดิมของคุณ (กดเพื่อดึงค่าจาก DB)
+                          </div>
+                          {matchingLibraryFoods.map((item) => (
+                            <button
+                              key={item.id}
+                              type="button"
+                              onMouseDown={() => applySavedFoodToForm(item)}
+                              className="w-full text-left px-3.5 py-2.5 hover:bg-[#F6F9FF] border-t border-[#F1F5FD] flex items-center justify-between gap-2 cursor-pointer"
+                            >
+                              <div className="min-w-0">
+                                <p className="text-xs font-bold text-slate-800 truncate">{item.name}</p>
+                                <p className="text-[10px] text-slate-400">
+                                  P {item.proteinG}g / C {item.carbsG}g / F {item.fatG}g • เคยกิน {item.useCount} ครั้ง
+                                </p>
+                              </div>
+                              <span className="text-xs font-bold text-[#4B7BF5] shrink-0">
+                                {item.calories} kcal
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
                     </div>
                     <PastelSelect
                       value={mealType}
@@ -635,6 +745,62 @@ function DailyLogContent() {
                     คัดลอกมื้อเมื่อวาน
                   </button>
                 </div>
+
+                {/* Personal Food Library from Firestore (Most Frequent Dishes) */}
+                {foodLibrary.length > 0 && (
+                  <div className="p-3.5 rounded-2xl bg-[#F1F6FF] border border-[#DCEAFF]">
+                    <p className="text-[11px] font-bold text-[#3563E9] flex items-center gap-1 mb-2">
+                      <Sparkles className="w-3.5 h-3.5 text-[#4B7BF5]" /> เมนูที่เคยบันทึกไว้ (ดึงจาก DB ของคุณใน 1 คลิก):
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {foodLibrary.slice(0, 6).map((item) => (
+                        <motion.button
+                          key={item.id}
+                          whileHover={{ scale: 1.04 }}
+                          whileTap={{ scale: 0.95 }}
+                          onClick={async () => {
+                            const newMeal: MealEntry = {
+                              id: generateId(),
+                              name: item.name,
+                              mealType: item.mealType || mealType,
+                              calories: item.calories,
+                              proteinG: item.proteinG,
+                              carbsG: item.carbsG,
+                              fatG: item.fatG,
+                              portion: item.portion,
+                              imagePreview: item.imagePreview,
+                              aiAnalyzed: item.aiAnalyzed,
+                              createdAt: new Date().toISOString(),
+                            };
+                            await persistLog(
+                              { ...log, meals: [...log.meals, newMeal] },
+                              `เพิ่ม "${item.name}" (${item.calories} kcal) จากคลัง DB แล้ว! ⚡`
+                            );
+                            if (user) {
+                              upsertFoodLibraryItem(user.uid, {
+                                name: item.name,
+                                calories: item.calories,
+                                proteinG: item.proteinG,
+                                carbsG: item.carbsG,
+                                fatG: item.fatG,
+                                portion: item.portion,
+                                mealType: item.mealType,
+                                imagePreview: item.imagePreview,
+                                imageHash: item.imageHash,
+                                aiAnalyzed: item.aiAnalyzed,
+                              })
+                                .then(() => getFoodLibrary(user.uid).then(setFoodLibrary))
+                                .catch(() => {});
+                            }
+                          }}
+                          className="px-2.5 py-1.5 rounded-xl bg-white hover:bg-[#EEF4FF] border border-[#DCEAFF] text-xs font-medium text-slate-700 cursor-pointer transition-colors"
+                        >
+                          + {item.name} <span className="text-[#4B7BF5] font-bold">({item.calories})</span>
+                        </motion.button>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 {/* Quick-Add Presets */}
                 <div className="p-3.5 rounded-2xl bg-slate-50/90 border border-slate-200/70">
