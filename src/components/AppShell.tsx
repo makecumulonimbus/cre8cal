@@ -1,17 +1,20 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   CalendarDays,
   NotebookPen,
   TrendingUp,
   Settings,
   LogOut,
-  Heart,
   Bell,
   Sparkles,
+  CheckCircle2,
+  Camera,
+  Dumbbell,
+  X,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { getDailyLog } from '@/lib/storage';
@@ -33,6 +36,62 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [reminderToast, setReminderToast] = useState<string | null>(null);
+  const [notiOpen, setNotiOpen] = useState(false);
+  const [pendingNotis, setPendingNotis] = useState<
+    { id: string; title: string; desc: string; path: string; kind: 'food' | 'workout' | 'ai' }[]
+  >([]);
+  const notiRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!user) return;
+    const today = getTodayStr();
+    getDailyLog(user.uid, today)
+      .then((log) => {
+        const items: { id: string; title: string; desc: string; path: string; kind: 'food' | 'workout' | 'ai' }[] = [];
+        if (log.meals.length === 0) {
+          items.push({
+            id: 'food',
+            title: 'ยังไม่ได้บันทึกมื้ออาหารวันนี้',
+            desc: 'ถ่ายรูปอาหารให้ AI คำนวณแคลอรี่กันค่ะ',
+            path: `/daily?date=${today}&tab=0`,
+            kind: 'food',
+          });
+        }
+        if (log.exercises.length === 0 && !log.restDayNote) {
+          items.push({
+            id: 'workout',
+            title: 'บันทึกออกกำลังกายหรือวันพักผ่อน',
+            desc: 'อัปเดตกิจกรรมวันนี้เพื่อคำนวณแคลสุทธิ',
+            path: `/daily?date=${today}&tab=1`,
+            kind: 'workout',
+          });
+        }
+        if (!log.aiSummary) {
+          items.push({
+            id: 'ai',
+            title: 'รอให้ AI สรุปสุขภาพประจำวัน',
+            desc: 'กดสรุปผลเพื่อรับคะแนนและเช็กถูก ✓ บนปฏิทิน',
+            path: `/daily?date=${today}&tab=3`,
+            kind: 'ai',
+          });
+        }
+        setPendingNotis(items);
+      })
+      .catch(() => {
+        // ignore
+      });
+  }, [user, pathname]);
+
+  useEffect(() => {
+    if (!notiOpen) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (notiRef.current && !notiRef.current.contains(e.target as Node)) {
+        setNotiOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [notiOpen]);
 
   useEffect(() => {
     if (!loading && !user) {
@@ -65,8 +124,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   if (loading || !user || (!user.onboardingCompleted && pathname !== '/onboarding')) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-4 bg-[#F6F9FF]">
-        <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#4B7BF5] to-[#7DA6FF] flex items-center justify-center text-white shadow-lg shadow-[#4B7BF5]/25 animate-pulse">
-          <Heart className="w-7 h-7 fill-white" />
+        <div className="w-14 h-14 flex items-center justify-center animate-pulse">
+          <BrandMark size={52} />
         </div>
         <p className="text-sm font-medium text-slate-500">กำลังโหลดข้อมูลสุขภาพของคุณ...</p>
       </div>
@@ -168,22 +227,123 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           <BrandMark size={30} />
           <BrandLogo className="text-lg" />
         </button>
-        <div className="flex items-center gap-2">
+        <div ref={notiRef} className="relative flex items-center gap-2">
           <button
-            onClick={() => router.push('/settings')}
-            className="relative w-10 h-10 rounded-full bg-white shadow-sm border border-[#E6EEFF] flex items-center justify-center text-slate-700 cursor-pointer"
+            type="button"
+            onClick={() => setNotiOpen((o) => !o)}
+            aria-label="การแจ้งเตือน"
+            className={`relative w-10 h-10 rounded-full shadow-sm border flex items-center justify-center transition-colors cursor-pointer ${
+              notiOpen
+                ? 'bg-[#EEF4FF] border-[#4B7BF5] text-[#4B7BF5]'
+                : 'bg-white border-[#E6EEFF] text-slate-700'
+            }`}
           >
             <Bell className="w-4 h-4" />
-            <span className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-rose-400 text-white text-[10px] font-bold flex items-center justify-center">
-              1
-            </span>
+            {pendingNotis.length > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-rose-400 text-white text-[10px] font-bold flex items-center justify-center">
+                {pendingNotis.length}
+              </span>
+            )}
           </button>
           <button
+            type="button"
             onClick={handleLogout}
+            aria-label="ออกจากระบบ"
             className="w-10 h-10 rounded-full bg-white shadow-sm border border-[#E6EEFF] flex items-center justify-center text-slate-500 hover:text-rose-500 cursor-pointer"
           >
             <LogOut className="w-4 h-4" />
           </button>
+
+          {/* Notification Center Dropdown */}
+          <AnimatePresence>
+            {notiOpen && (
+              <motion.div
+                initial={{ opacity: 0, y: 8, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 6, scale: 0.96 }}
+                transition={{ type: 'spring', stiffness: 420, damping: 28 }}
+                className="fixed top-[70px] right-4 left-4 max-w-sm ml-auto z-50 rounded-[24px] bg-white/95 backdrop-blur-2xl border border-[#DCEAFF] shadow-[0_20px_50px_-12px_rgba(75,123,245,0.28)] p-4"
+              >
+                <div className="flex items-center justify-between mb-3">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-bold text-slate-800">การแจ้งเตือนวันนี้</span>
+                    {pendingNotis.length > 0 && (
+                      <span className="px-2 py-0.5 rounded-full bg-[#EEF4FF] text-[#3563E9] text-[10px] font-bold">
+                        เหลือ {pendingNotis.length} รายการ
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setNotiOpen(false)}
+                    className="p-1 rounded-full hover:bg-slate-100 text-slate-400 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {pendingNotis.length === 0 ? (
+                  <div className="p-4 rounded-2xl bg-[#EFFBF5] border border-[#CBEFD9] text-center">
+                    <CheckCircle2 className="w-7 h-7 text-[#22C58B] mx-auto mb-1.5" />
+                    <p className="text-xs font-bold text-[#0F825C]">เยี่ยมมาก! วันนี้บันทึกครบหมดแล้ว ✓</p>
+                    <p className="text-[11px] text-slate-500 mt-0.5">ไม่มีรายการค้างสำหรับวันนี้ค่ะ</p>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {pendingNotis.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          setNotiOpen(false);
+                          router.push(item.path);
+                        }}
+                        className="w-full text-left p-3 rounded-2xl bg-[#F6F9FF] hover:bg-[#EEF4FF] border border-[#E6EEFF] flex items-start gap-2.5 transition-colors cursor-pointer"
+                      >
+                        <div
+                          className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                            item.kind === 'food'
+                              ? 'bg-[#DCEAFF] text-[#4B7BF5]'
+                              : item.kind === 'workout'
+                              ? 'bg-[#F7E8CC] text-[#B87D28]'
+                              : 'bg-[#EAE1FF] text-[#7C5CFC]'
+                          }`}
+                        >
+                          {item.kind === 'food' ? (
+                            <Camera className="w-4 h-4" />
+                          ) : item.kind === 'workout' ? (
+                            <Dumbbell className="w-4 h-4" />
+                          ) : (
+                            <Sparkles className="w-4 h-4" />
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-slate-800">{item.title}</p>
+                          <p className="text-[11px] text-slate-500 mt-0.5">{item.desc}</p>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <div className="mt-3 pt-2.5 border-t border-[#EDF2FA] flex items-center justify-between text-[11px]">
+                  <span className="text-slate-400">
+                    เตือนเวลา: {user.reminders?.enabled ? user.reminders.times.join(', ') : 'ปิดอยู่'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNotiOpen(false);
+                      router.push('/settings');
+                    }}
+                    className="font-semibold text-[#4B7BF5] hover:underline cursor-pointer"
+                  >
+                    ตั้งค่าเวลา
+                  </button>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
       </header>
 
