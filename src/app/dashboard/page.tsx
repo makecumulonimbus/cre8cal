@@ -15,17 +15,22 @@ import {
   Trophy,
   Camera,
   CalendarDays,
+  Loader2,
+  RefreshCw,
 } from 'lucide-react';
 import AppShell from '@/components/AppShell';
 import CalorieRingCard from '@/components/CalorieRingCard';
 import HealthPlanDiagram from '@/components/HealthPlanDiagram';
+import PastelModal from '@/components/PastelModal';
+import Toast from '@/components/Toast';
 import UserAvatar from '@/components/UserAvatar';
 import { useAuth } from '@/context/AuthContext';
-import { getAllDailyLogs } from '@/lib/storage';
-import { DailyLog } from '@/types/health';
+import { getAllDailyLogs, saveDailyLog } from '@/lib/storage';
+import { DailyAISummary, DailyLog } from '@/types/health';
 import {
   THAI_SHORT_DAYS,
   calculateStreak,
+  createEmptyDailyLog,
   formatThaiDate,
   formatThaiMonthYear,
   getCalendarCells,
@@ -45,6 +50,12 @@ export default function CalendarHomePage() {
   const [viewMonth, setViewMonth] = useState(0);
   const [selectedDate, setSelectedDate] = useState('2026-01-01');
   const [logsByDate, setLogsByDate] = useState<Record<string, DailyLog>>({});
+  const [summarizing, setSummarizing] = useState(false);
+  const [summaryModalOpen, setSummaryModalOpen] = useState(false);
+  const [toast, setToast] = useState<{ msg: string | null; type: 'success' | 'error' | 'info' }>({
+    msg: null,
+    type: 'success',
+  });
 
   useEffect(() => {
     const now = new Date();
@@ -100,10 +111,49 @@ export default function CalendarHomePage() {
   };
 
   const selectedGoal = getDailyGoalStatus(selectedLog, user);
-  const selectedCalIn = selectedGoal.calIn;
   const selectedCalBurned = getTotalCaloriesBurned(selectedLog);
-  const selectedOver = selectedGoal.calOver;
   const selectedComplete = selectedGoal.allDone;
+  const hasSelectedData = Boolean(
+    selectedLog &&
+      (selectedLog.meals.length > 0 ||
+        selectedLog.exercises.length > 0 ||
+        selectedLog.restDayNote ||
+        selectedLog.waterMl > 0 ||
+        selectedLog.ifPlan ||
+        selectedLog.sleepHours)
+  );
+
+  const runInstantAiSummary = async (forceRefresh = false) => {
+    if (!user) return;
+    if (!forceRefresh && selectedLog?.aiSummary) {
+      setSummaryModalOpen(true);
+      return;
+    }
+    if (!hasSelectedData) {
+      setToast({ msg: 'ยังไม่มีข้อมูลในวันที่เลือก กรอกอาหารหรือน้ำดื่มก่อนสรุปนะครับ', type: 'info' });
+      return;
+    }
+    setSummarizing(true);
+    try {
+      const targetLog = selectedLog || createEmptyDailyLog(selectedDate);
+      const res = await fetch('/api/daily-summary', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ log: targetLog, profile: user }),
+      });
+      if (!res.ok) throw new Error('สร้างสรุปรายวันไม่สำเร็จ');
+      const summary = (await res.json()) as DailyAISummary;
+      const updatedLog: DailyLog = { ...targetLog, aiSummary: summary };
+      await saveDailyLog(user.uid, updatedLog);
+      setLogsByDate((prev) => ({ ...prev, [selectedDate]: updatedLog }));
+      setSummaryModalOpen(true);
+      setToast({ msg: 'AI สรุปสุขภาพประจำวันเรียบร้อยแล้ว! ✨', type: 'success' });
+    } catch {
+      setToast({ msg: 'ไม่สามารถสร้างสรุปรายวันได้ กรุณาลองใหม่', type: 'error' });
+    } finally {
+      setSummarizing(false);
+    }
+  };
 
   // Direct quick-action buttons bound to the SELECTED calendar date
   const selectedDateActions = [
@@ -133,11 +183,23 @@ export default function CalendarHomePage() {
     },
     {
       title: 'AI สรุปรายวัน',
-      sub: selectedLog?.aiSummary ? `${selectedLog.aiSummary.score}/100 ✓` : 'กดให้ AI สรุป',
+      sub: summarizing
+        ? 'กำลังสรุป...'
+        : selectedLog?.aiSummary
+        ? `${selectedLog.aiSummary.score}/100 • ดูผล`
+        : hasSelectedData
+        ? 'กดสรุปทันที ✨'
+        : 'รอข้อมูลก่อน',
       icon: Sparkles,
-      cardBg: 'bg-[#F6F2FF] hover:bg-[#EFE8FF] border-[#E5DCFF]',
-      iconBg: 'bg-[#EAE1FF] text-[#7C5CFC]',
-      onClick: () => router.push(`/daily?date=${selectedDate}&tab=3`),
+      cardBg:
+        !hasSelectedData && !selectedLog?.aiSummary
+          ? 'bg-slate-100/70 border-slate-200 opacity-65'
+          : 'bg-[#F6F2FF] hover:bg-[#EFE8FF] border-[#E5DCFF]',
+      iconBg:
+        !hasSelectedData && !selectedLog?.aiSummary
+          ? 'bg-slate-200 text-slate-400'
+          : 'bg-[#EAE1FF] text-[#7C5CFC]',
+      onClick: () => runInstantAiSummary(false),
     },
   ];
 
@@ -521,7 +583,9 @@ export default function CalendarHomePage() {
           log={selectedLog}
           user={user}
           onQuickSnap={() => router.push(`/daily?date=${selectedDate}&tab=0`)}
-          onOpenSummary={() => router.push(`/daily?date=${selectedDate}&tab=3`)}
+          onOpenSummary={() => runInstantAiSummary(false)}
+          summarizing={summarizing}
+          canSummarize={hasSelectedData}
         />
       )}
 
@@ -533,6 +597,105 @@ export default function CalendarHomePage() {
           onEditGoal={() => router.push('/onboarding')}
         />
       )}
+
+      {/* ==================== INSTANT AI SUMMARY MODAL ==================== */}
+      <PastelModal
+        open={summaryModalOpen && Boolean(selectedLog?.aiSummary)}
+        onClose={() => setSummaryModalOpen(false)}
+        title={`AI สรุปสุขภาพ • ${formatThaiDate(selectedDate)}`}
+        subtitle="วิเคราะห์จากอาหาร น้ำตาล ออกกำลังกาย และน้ำดื่มของคุณ"
+        icon={<Sparkles className="w-5 h-5" />}
+        maxWidthClass="max-w-lg"
+      >
+        {selectedLog?.aiSummary && (
+          <div className="space-y-4">
+            <div className="flex items-center gap-4 p-4 rounded-2xl bg-[#F6F9FF] border border-[#E6EEFF]">
+              {(() => {
+                const score = Math.max(0, Math.min(100, selectedLog.aiSummary.score || 0));
+                const r = 30;
+                const circ = 2 * Math.PI * r;
+                const offset = circ - (score / 100) * circ;
+                const color =
+                  score >= 85 ? '#22C58B' : score >= 70 ? '#4B7BF5' : score >= 50 ? '#F59E0B' : '#F43F5E';
+                return (
+                  <div className="relative w-20 h-20 shrink-0 flex items-center justify-center">
+                    <svg className="w-20 h-20 -rotate-90" viewBox="0 0 72 72">
+                      <circle cx="36" cy="36" r={r} fill="none" stroke="#E5ECF8" strokeWidth="6" />
+                      <circle
+                        cx="36"
+                        cy="36"
+                        r={r}
+                        fill="none"
+                        stroke={color}
+                        strokeWidth="6"
+                        strokeLinecap="round"
+                        strokeDasharray={circ}
+                        strokeDashoffset={offset}
+                      />
+                    </svg>
+                    <div className="absolute inset-0 flex flex-col items-center justify-center">
+                      <span className="text-xl font-bold text-slate-900 leading-none">{score}</span>
+                      <span className="text-[9px] text-slate-400 font-semibold">/ 100</span>
+                    </div>
+                  </div>
+                );
+              })()}
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-slate-900 leading-snug">
+                  {selectedLog.aiSummary.headline}
+                </p>
+                <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                  {selectedLog.aiSummary.overview}
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="p-3.5 rounded-2xl bg-[#EFFBF5] border border-[#CBEFD9]">
+                <h5 className="text-xs font-bold text-[#0F825C] mb-1.5">✅ จุดเด่นวันนี้</h5>
+                <ul className="space-y-1 text-xs text-slate-700">
+                  {selectedLog.aiSummary.highlights.map((h, i) => (
+                    <li key={i}>• {h}</li>
+                  ))}
+                </ul>
+              </div>
+              <div className="p-3.5 rounded-2xl bg-[#FFF9ED] border border-[#F8DFB1]">
+                <h5 className="text-xs font-bold text-[#B86A14] mb-1.5">⚡ ปรับเพิ่มได้</h5>
+                <ul className="space-y-1 text-xs text-slate-700">
+                  {selectedLog.aiSummary.improvements.map((imp, i) => (
+                    <li key={i}>• {imp}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-2xl bg-[#EEF4FF] border border-[#DCEAFF] text-[#2E5AAC] text-xs">
+              <strong>✨ ทิปส์พรุ่งนี้:</strong> {selectedLog.aiSummary.tomorrowTip}
+            </div>
+
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                type="button"
+                disabled={summarizing}
+                onClick={() => runInstantAiSummary(true)}
+                className="flex-1 py-2.5 rounded-full bg-[#EEF4FF] hover:bg-[#DCEAFF] text-[#3563E9] text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+              >
+                {summarizing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+                {summarizing ? 'กำลังสรุปใหม่...' : 'สรุปใหม่อีกครั้ง'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setSummaryModalOpen(false)}
+                className="px-5 py-2.5 rounded-full bg-[#4B7BF5] hover:bg-[#3B68E0] text-white text-xs font-bold cursor-pointer"
+              >
+                ปิดหน้าต่าง
+              </button>
+            </div>
+          </div>
+        )}
+      </PastelModal>
+
+      <Toast message={toast.msg} type={toast.type} onClose={() => setToast((t) => ({ ...t, msg: null }))} />
     </AppShell>
   );
 }

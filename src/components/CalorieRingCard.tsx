@@ -9,9 +9,11 @@ import {
   Dumbbell,
   CheckCircle2,
   Circle,
+  Loader2,
 } from 'lucide-react';
 import { DailyLog, UserProfile } from '@/types/health';
 import {
+  getDailyGoalStatus,
   getTotalCaloriesBurned,
   getTotalCaloriesIn,
   getTotalMacros,
@@ -22,6 +24,8 @@ interface CalorieRingCardProps {
   user: UserProfile;
   onQuickSnap: () => void;
   onOpenSummary: () => void;
+  summarizing?: boolean;
+  canSummarize?: boolean;
 }
 
 export default function CalorieRingCard({
@@ -29,6 +33,8 @@ export default function CalorieRingCard({
   user,
   onQuickSnap,
   onOpenSummary,
+  summarizing = false,
+  canSummarize = true,
 }: CalorieRingCardProps) {
   const calTarget = user.dailyCalorieTarget || 2000;
   const calIn = getTotalCaloriesIn(log);
@@ -49,10 +55,9 @@ export default function CalorieRingCard({
   const circumference = 2 * Math.PI * radius;
   const dashOffset = circumference - (pct / 100) * circumference;
 
-  const hasFood = Boolean(log && log.meals.length > 0);
-  const hasWorkout = Boolean(log && (log.exercises.length > 0 || log.restDayNote));
+  const goal = getDailyGoalStatus(log, user);
   const hasAiSummary = Boolean(log?.aiSummary);
-  const completedMissions = [hasFood, hasWorkout, hasAiSummary].filter(Boolean).length;
+  const completedMissions = goal.completedCount;
 
   return (
     <motion.div
@@ -196,9 +201,9 @@ export default function CalorieRingCard({
 
           <div className="space-y-2.5 mb-4">
             {[
-              { done: hasFood, label: 'ถ่ายรูปอาหาร / บันทึกแคลอรี่' },
-              { done: hasWorkout, label: 'บันทึกออกกำลังกาย หรือวันพัก' },
-              { done: hasAiSummary, label: 'ให้ AI สรุปผลสุขภาพประจำวัน' },
+              { done: goal.foodOk, label: `อาหาร ≥ ${goal.minCal.toLocaleString()} kcal (ไม่เกิน Max)` },
+              { done: goal.exerciseOk, label: `ออกกำลัง ≥ ${goal.minExerciseMin} นาที หรือวันพัก` },
+              { done: goal.waterOk, label: `ดื่มน้ำ ≥ ${goal.minWaterMl.toLocaleString()} มล.` },
             ].map((step) => (
               <div key={step.label} className="flex items-center gap-2 text-xs">
                 {step.done ? (
@@ -224,13 +229,22 @@ export default function CalorieRingCard({
               ถ่ายรูปอาหาร
             </motion.button>
             <motion.button
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.96 }}
+              whileHover={canSummarize || hasAiSummary ? { scale: 1.02 } : undefined}
+              whileTap={canSummarize || hasAiSummary ? { scale: 0.96 } : undefined}
+              disabled={summarizing || (!canSummarize && !hasAiSummary)}
               onClick={onOpenSummary}
-              className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-white hover:bg-[#F8FAFF] border border-[#D8E6FF] text-[#3B68D8] text-xs font-semibold cursor-pointer"
+              className={`flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border text-xs font-semibold transition-colors ${
+                !canSummarize && !hasAiSummary
+                  ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
+                  : 'bg-white hover:bg-[#F8FAFF] border-[#D8E6FF] text-[#3B68D8] cursor-pointer disabled:opacity-60'
+              }`}
             >
-              <Sparkles className="w-4 h-4 text-[#7C5CFC]" />
-              AI สรุปวัน
+              {summarizing ? (
+                <Loader2 className="w-4 h-4 animate-spin text-[#7C5CFC]" />
+              ) : (
+                <Sparkles className="w-4 h-4 text-[#7C5CFC]" />
+              )}
+              {summarizing ? 'กำลังสรุป...' : hasAiSummary ? 'ดูผล AI ✓' : 'AI สรุปวัน'}
             </motion.button>
           </div>
         </div>
