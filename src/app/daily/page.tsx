@@ -740,67 +740,70 @@ function DailyLogContent() {
         </div>
       </div>
 
-      {/* Quick Action Bar — Open Focused Modals without Tab Hunting */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 mb-5">
-        <motion.button
-          whileHover={{ y: -2 }}
-          whileTap={{ scale: 0.97 }}
-          type="button"
-          onClick={() => {
-            setMealErrors({});
-            setActiveModal('meal');
-          }}
-          className="p-3.5 rounded-2xl bg-gradient-to-r from-[#4B7BF5] to-[#6FA0FF] text-white shadow-md shadow-[#4B7BF5]/20 flex items-center gap-3 text-left cursor-pointer"
-        >
-          <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
-            <Utensils className="w-5 h-5" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-xs sm:text-sm font-bold leading-tight truncate">+ เพิ่มมื้ออาหาร</p>
-            <p className="text-[10px] text-white/85 truncate">ถ่ายรูป AI / กรอกเอง</p>
-          </div>
-        </motion.button>
+      {/* Quick Log Bar — 3 Uniform Soft-Pastel Add Cards */}
+      <div className="mb-5 space-y-2.5">
+        <div className="grid grid-cols-3 gap-2 sm:gap-3">
+          <motion.button
+            whileHover={{ y: -2 }}
+            whileTap={{ scale: 0.97 }}
+            type="button"
+            onClick={() => {
+              setMealErrors({});
+              setActiveModal('meal');
+            }}
+            className="p-3 sm:p-3.5 rounded-2xl bg-white hover:bg-[#F4F8FF] border border-[#DCEAFF] shadow-xs flex flex-col sm:flex-row items-center sm:items-center gap-2 sm:gap-3 text-center sm:text-left cursor-pointer transition-colors"
+          >
+            <div className="w-10 h-10 rounded-xl bg-[#E8F1FF] text-[#4B7BF5] flex items-center justify-center shrink-0">
+              <Utensils className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs sm:text-sm font-bold text-slate-800 leading-tight">+ มื้ออาหาร</p>
+              <p className="hidden sm:block text-[11px] text-slate-400 mt-0.5 truncate">ถ่ายรูป AI / กรอกเอง</p>
+            </div>
+          </motion.button>
 
-        <motion.button
-          whileHover={{ y: -2 }}
-          whileTap={{ scale: 0.97 }}
-          type="button"
-          onClick={() => {
-            setExErrors({});
-            setActiveModal('exercise');
-          }}
-          className="p-3.5 rounded-2xl bg-[#FFF6E6] hover:bg-[#FFEFD1] border border-[#F8DFB1] text-slate-900 flex items-center gap-3 text-left cursor-pointer transition-colors"
-        >
-          <div className="w-10 h-10 rounded-xl bg-[#FDE4B4] text-[#B86A14] flex items-center justify-center shrink-0">
-            <Dumbbell className="w-5 h-5" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-xs sm:text-sm font-bold leading-tight truncate">+ ออกกำลังกาย</p>
-            <p className="text-[10px] text-slate-500 truncate">เลือกท่า / คำนวณ MET</p>
-          </div>
-        </motion.button>
+          <motion.button
+            whileHover={{ y: -2 }}
+            whileTap={{ scale: 0.97 }}
+            type="button"
+            onClick={() => {
+              setExErrors({});
+              setActiveModal('exercise');
+            }}
+            className="p-3 sm:p-3.5 rounded-2xl bg-white hover:bg-[#FFFBF2] border border-[#F6E2BD] shadow-xs flex flex-col sm:flex-row items-center sm:items-center gap-2 sm:gap-3 text-center sm:text-left cursor-pointer transition-colors"
+          >
+            <div className="w-10 h-10 rounded-xl bg-[#FEF1D6] text-[#C27816] flex items-center justify-center shrink-0">
+              <Dumbbell className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs sm:text-sm font-bold text-slate-800 leading-tight">+ ออกกำลัง</p>
+              <p className="hidden sm:block text-[11px] text-slate-400 mt-0.5 truncate">เลือกท่า / คำนวณ MET</p>
+            </div>
+          </motion.button>
 
-        <motion.button
-          whileHover={{ y: -2 }}
-          whileTap={{ scale: 0.97 }}
-          type="button"
-          onClick={() => setActiveModal('wellness')}
-          className="p-3.5 rounded-2xl bg-[#ECFAFF] hover:bg-[#DCF4FF] border border-[#C7ECFF] text-slate-900 flex items-center gap-3 text-left cursor-pointer transition-colors"
-        >
-          <div className="w-10 h-10 rounded-xl bg-[#CFEFFF] text-[#0B77B5] flex items-center justify-center shrink-0">
-            <Droplets className="w-5 h-5" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-xs sm:text-sm font-bold leading-tight truncate">+ น้ำดื่ม &amp; IF / นอน</p>
-            <p className="text-[10px] text-slate-500 truncate">
-              {log.waterMl.toLocaleString()} มล. {log.sleepHours ? `• นอน ${log.sleepHours} ชม.` : ''}
-            </p>
-          </div>
-        </motion.button>
+          <motion.button
+            whileHover={{ y: -2 }}
+            whileTap={{ scale: 0.97 }}
+            type="button"
+            onClick={() => setActiveModal('wellness')}
+            className="p-3 sm:p-3.5 rounded-2xl bg-white hover:bg-[#F2FBFF] border border-[#CDEEFF] shadow-xs flex flex-col sm:flex-row items-center sm:items-center gap-2 sm:gap-3 text-center sm:text-left cursor-pointer transition-colors"
+          >
+            <div className="w-10 h-10 rounded-xl bg-[#DFF4FF] text-[#0B77B5] flex items-center justify-center shrink-0">
+              <Droplets className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs sm:text-sm font-bold text-slate-800 leading-tight">+ น้ำ &amp; IF</p>
+              <p className="hidden sm:block text-[11px] text-slate-400 mt-0.5 truncate">
+                {log.waterMl.toLocaleString()} มล. {log.sleepHours ? `• นอน ${log.sleepHours} ชม.` : ''}
+              </p>
+            </div>
+          </motion.button>
+        </div>
 
+        {/* Standalone AI Summary CTA Banner — Clearly Separated from Data Logging */}
         <motion.button
-          whileHover={hasAnyDailyData || log.aiSummary ? { y: -2 } : undefined}
-          whileTap={hasAnyDailyData || log.aiSummary ? { scale: 0.97 } : undefined}
+          whileHover={hasAnyDailyData || log.aiSummary ? { y: -1 } : undefined}
+          whileTap={hasAnyDailyData || log.aiSummary ? { scale: 0.99 } : undefined}
           type="button"
           disabled={generatingSummary || (!hasAnyDailyData && !log.aiSummary)}
           onClick={() => {
@@ -810,37 +813,50 @@ function DailyLogContent() {
             }
             handleGenerateSummary();
           }}
-          className={`p-3.5 rounded-2xl border flex items-center gap-3 text-left transition-colors ${
+          className={`w-full px-4 py-3 rounded-2xl border flex items-center justify-between gap-3 text-left transition-all ${
             !hasAnyDailyData && !log.aiSummary
-              ? 'bg-slate-100/80 border-slate-200 text-slate-400 cursor-not-allowed opacity-70'
-              : 'bg-[#F3EEFF] hover:bg-[#EAE0FF] border-[#DDD0FF] text-slate-900 cursor-pointer disabled:opacity-60'
+              ? 'bg-slate-100/90 border-slate-200 text-slate-400 cursor-not-allowed'
+              : 'bg-gradient-to-r from-[#4B7BF5] via-[#6678F6] to-[#8874F5] border-transparent text-white shadow-md shadow-[#4B7BF5]/20 cursor-pointer disabled:opacity-60'
           }`}
         >
-          <div
-            className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+          <div className="flex items-center gap-3 min-w-0">
+            <div
+              className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                !hasAnyDailyData && !log.aiSummary ? 'bg-slate-200/80 text-slate-400' : 'bg-white/20 text-white'
+              }`}
+            >
+              {generatingSummary ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs sm:text-sm font-bold leading-tight truncate">
+                {generatingSummary
+                  ? 'AI กำลังวิเคราะห์สุขภาพวันนี้...'
+                  : log.aiSummary
+                  ? `AI สรุปสุขภาพวันนี้แล้ว (${log.aiSummary.score}/100 คะแนน)`
+                  : 'ให้ AI สรุปสุขภาพประจำวันนี้'}
+              </p>
+              <p
+                className={`text-[11px] truncate ${
+                  !hasAnyDailyData && !log.aiSummary ? 'text-slate-400' : 'text-white/85'
+                }`}
+              >
+                {!hasAnyDailyData && !log.aiSummary
+                  ? 'กรอกอาหาร ออกกำลังกาย หรือน้ำดื่มอย่างน้อย 1 อย่างก่อนสรุป'
+                  : log.aiSummary
+                  ? 'แตะเพื่อเลื่อนลงไปดูรายละเอียดคำแนะนำจาก AI'
+                  : 'วิเคราะห์แคลอรี่ น้ำตาล โซเดียม และคำแนะนำสำหรับวันพรุ่งนี้'}
+              </p>
+            </div>
+          </div>
+          <span
+            className={`px-3 py-1.5 rounded-full text-[11px] font-bold shrink-0 ${
               !hasAnyDailyData && !log.aiSummary
-                ? 'bg-slate-200/80 text-slate-400'
-                : 'bg-[#E1D4FF] text-[#6D47D8]'
+                ? 'bg-white/70 text-slate-400'
+                : 'bg-white/20 text-white'
             }`}
           >
-            {generatingSummary ? <Loader2 className="w-5 h-5 animate-spin" /> : <Sparkles className="w-5 h-5" />}
-          </div>
-          <div className="min-w-0">
-            <p className="text-xs sm:text-sm font-bold leading-tight truncate">
-              {generatingSummary
-                ? 'AI กำลังสรุป...'
-                : log.aiSummary
-                ? 'AI สรุปแล้ว ✓'
-                : '✨ AI สรุปวันนี้'}
-            </p>
-            <p className="text-[10px] text-slate-500 truncate">
-              {!hasAnyDailyData && !log.aiSummary
-                ? 'กรอกข้อมูลก่อนสรุป'
-                : log.aiSummary
-                ? 'แตะเพื่อเลื่อนดูผล'
-                : 'วิเคราะห์สุขภาพวันนี้'}
-            </p>
-          </div>
+            {!hasAnyDailyData && !log.aiSummary ? 'รอข้อมูล' : log.aiSummary ? 'ดูผลสรุป' : 'สรุปเลย ✨'}
+          </span>
         </motion.button>
       </div>
 
