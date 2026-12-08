@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import AppShell from '@/components/AppShell';
 import CalorieRingCard from '@/components/CalorieRingCard';
+import HealthPlanDiagram from '@/components/HealthPlanDiagram';
 import { useAuth } from '@/context/AuthContext';
 import { getAllDailyLogs } from '@/lib/storage';
 import { DailyLog } from '@/types/health';
@@ -524,30 +525,13 @@ export default function CalendarHomePage() {
         />
       )}
 
-      {/* ==================== AI PERSONALIZED PLAN ("สำหรับคุณ") ==================== */}
+      {/* ==================== AI PERSONALIZED PLAN DIAGRAM ("สำหรับคุณ") ==================== */}
       {user?.aiHealthPlan && (
-        <div className="pastel-card rounded-[26px] p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div className="flex items-start sm:items-center gap-3.5">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/images/chibi-avo.jpg"
-              alt="Chibi Avo AI Coach"
-              className="w-12 h-12 rounded-2xl object-cover shadow-sm border-2 border-white shrink-0"
-            />
-            <div>
-              <p className="text-xs font-bold text-[#4B7BF5]">แผนสุขภาพส่วนตัวจาก AI สำหรับคุณ</p>
-              <p className="text-xs sm:text-sm text-slate-600 mt-0.5 leading-relaxed">
-                {user.aiHealthPlan.summary}
-              </p>
-            </div>
-          </div>
-          <button
-            onClick={() => router.push('/onboarding')}
-            className="self-start sm:self-center shrink-0 text-xs font-semibold text-[#4B7BF5] bg-[#EEF4FF] hover:bg-[#DCEAFF] px-4 py-2 rounded-full transition-colors cursor-pointer"
-          >
-            ปรับเป้าหมายใหม่
-          </button>
-        </div>
+        <HealthPlanDiagram
+          user={user}
+          plan={user.aiHealthPlan}
+          onEditGoal={() => router.push('/onboarding')}
+        />
       )}
     </AppShell>
   );

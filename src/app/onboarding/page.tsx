@@ -19,6 +19,7 @@ import { BrandMark } from '@/components/BrandLogo';
 import PastelInput from '@/components/PastelInput';
 import PastelSelect from '@/components/PastelSelect';
 import PastelNumberPicker from '@/components/PastelNumberPicker';
+import HealthPlanDiagram from '@/components/HealthPlanDiagram';
 import {
   Area,
   AreaChart,
@@ -728,44 +729,21 @@ export default function OnboardingPage() {
                       </div>
                     </div>
 
-                    <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-50 to-teal-50 border border-emerald-200/80">
-                      <p className="text-sm text-slate-800 leading-relaxed">{aiPlan.summary}</p>
-                      <p className="text-xs font-semibold text-emerald-700 mt-1.5">
-                        ✨ {aiPlan.estimatedWeeklyChange}
-                      </p>
-                    </div>
-
-                    {/* Macro KPI Strip */}
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                      <div className="p-3.5 rounded-2xl bg-slate-900 text-white">
-                        <p className="text-[11px] text-slate-400">Max แคลอรี่/วัน</p>
-                        <p className="text-xl font-bold text-emerald-400">
-                          {Number(customCalories || aiPlan.recommendedCalories).toLocaleString()}
-                        </p>
-                        <p className="text-[10px] text-slate-400">kcal</p>
-                      </div>
-                      <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200/70">
-                        <p className="text-[11px] text-slate-500">โปรตีนแนะนำ</p>
-                        <p className="text-xl font-bold text-emerald-800">{aiPlan.recommendedProteinG} ก.</p>
-                        <p className="text-[10px] text-emerald-600">ต่อวัน</p>
-                      </div>
-                      <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200/70">
-                        <p className="text-[11px] text-slate-500">คาร์บ / ไขมัน</p>
-                        <p className="text-lg font-bold text-amber-800">
-                          {aiPlan.recommendedCarbsG}g / {aiPlan.recommendedFatG}g
-                        </p>
-                        <p className="text-[10px] text-amber-600">ต่อวัน</p>
-                      </div>
-                      <div className="p-3.5 rounded-2xl bg-sky-50 border border-sky-200/70">
-                        <p className="text-[11px] text-slate-500 flex items-center gap-1">
-                          <Droplets className="w-3 h-3 text-sky-500" /> น้ำดื่มแนะนำ
-                        </p>
-                        <p className="text-xl font-bold text-sky-800">
-                          {(Number(customWater || aiPlan.recommendedWaterMl) / 1000).toFixed(1)} ลิตร
-                        </p>
-                        <p className="text-[10px] text-sky-600">ต่อวัน</p>
-                      </div>
-                    </div>
+                    <HealthPlanDiagram
+                      compact
+                      user={{
+                        gender,
+                        age: Number(age) || 26,
+                        heightCm: Number(heightCm) || 170,
+                        weightKg: Number(weightKg) || 68,
+                        targetWeightKg: Number(targetWeightKg) || Number(weightKg) || 68,
+                        activityLevel,
+                        goal,
+                        dailyCalorieTarget: Number(customCalories || aiPlan.recommendedCalories),
+                        dailyWaterTargetMl: Number(customWater || aiPlan.recommendedWaterMl),
+                      }}
+                      plan={aiPlan}
+                    />
 
                     {/* Projected Weight Curve */}
                     <div className="p-4 rounded-2xl bg-white border border-slate-200/80">

@@ -228,6 +228,7 @@ function DailyLogContent() {
 
   // AI Summary
   const [generatingSummary, setGeneratingSummary] = useState(false);
+  const [showFullOverview, setShowFullOverview] = useState(false);
 
   useEffect(() => {
     const tStr = getTodayStr();
@@ -1265,44 +1266,159 @@ function DailyLogContent() {
         </div>
 
         {log.aiSummary ? (
-          <div className="rounded-3xl bg-white border border-emerald-200 p-5 sm:p-6 shadow-sm space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="rounded-3xl bg-white border border-[#DCEAFF] p-5 sm:p-6 shadow-xs space-y-5">
+            {/* Top Scorecard: SVG Score Gauge + Headline */}
+            <div className="flex flex-col sm:flex-row items-center gap-4">
+              {(() => {
+                const score = Math.max(0, Math.min(100, log.aiSummary.score || 0));
+                const r = 34;
+                const circ = 2 * Math.PI * r;
+                const offset = circ - (score / 100) * circ;
+                const grade =
+                  score >= 85
+                    ? { label: 'ดีเยี่ยม 🌟', color: '#22C58B', bg: 'bg-[#E1F7EC] text-[#0F825C]' }
+                    : score >= 70
+                    ? { label: 'ดีมาก 👍', color: '#4B7BF5', bg: 'bg-[#EEF4FF] text-[#3563E9]' }
+                    : score >= 50
+                    ? { label: 'พอใช้ 💪', color: '#F59E0B', bg: 'bg-[#FFF3DC] text-[#B86A14]' }
+                    : { label: 'ลุยต่อ ⚡', color: '#F43F5E', bg: 'bg-[#FFE7EC] text-[#C94160]' };
+                return (
+                  <>
+                    <div className="relative w-24 h-24 shrink-0 flex items-center justify-center">
+                      <svg className="w-24 h-24 -rotate-90" viewBox="0 0 80 80">
+                        <circle cx="40" cy="40" r={r} fill="none" stroke="#EDF2FA" strokeWidth="7" />
+                        <circle
+                          cx="40"
+                          cy="40"
+                          r={r}
+                          fill="none"
+                          stroke={grade.color}
+                          strokeWidth="7"
+                          strokeLinecap="round"
+                          strokeDasharray={circ}
+                          strokeDashoffset={offset}
+                        />
+                      </svg>
+                      <div className="absolute inset-0 flex flex-col items-center justify-center">
+                        <span className="text-2xl font-bold text-slate-900 leading-none">{score}</span>
+                        <span className="text-[10px] text-slate-400 font-semibold">/ 100</span>
+                      </div>
+                    </div>
+                    <div className="flex-1 text-center sm:text-left">
+                      <div className="flex flex-wrap items-center justify-center sm:justify-start gap-1.5 mb-1.5">
+                        <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${grade.bg}`}>
+                          {grade.label}
+                        </span>
+                        <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-semibold">
+                          เป้าขั้นต่ำ {goalStatus.completedCount}/3
+                        </span>
+                      </div>
+                      <h4 className="text-base sm:text-lg font-bold text-slate-900 leading-snug">
+                        {log.aiSummary.headline}
+                      </h4>
+                    </div>
+                  </>
+                );
+              })()}
+            </div>
+
+            {/* 3 Visual Progress Bars (Calories / Sugar / Water) */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 rounded-2xl bg-[#F6F9FF] border border-[#E6EEFF]">
               <div>
-                <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold mb-2">
-                  <CheckCircle2 className="w-3.5 h-3.5" /> บันทึกสรุปแล้ว — ขึ้นเช็กถูก ✓ บนปฏิทิน
-                </span>
-                <h4 className="text-lg sm:text-xl font-bold text-slate-900">{log.aiSummary.headline}</h4>
+                <div className="flex justify-between text-[11px] font-bold mb-1">
+                  <span className="text-slate-600">แคลอรี่</span>
+                  <span className={isOver ? 'text-rose-600' : 'text-[#3563E9]'}>
+                    {calIn.toLocaleString()} / {calTarget.toLocaleString()}
+                  </span>
+                </div>
+                <div className="h-2 rounded-full bg-white overflow-hidden">
+                  <div
+                    style={{ width: `${Math.min(100, (calIn / calTarget) * 100)}%` }}
+                    className={`h-full rounded-full ${isOver ? 'bg-rose-400' : 'bg-[#4B7BF5]'}`}
+                  />
+                </div>
               </div>
-              <div className="px-5 py-3 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white text-center shadow-lg shadow-emerald-500/25">
-                <div className="text-3xl font-bold leading-none">{log.aiSummary.score}</div>
-                <div className="text-[11px] opacity-90 mt-1">คะแนนสุขภาพ</div>
+              <div>
+                <div className="flex justify-between text-[11px] font-bold mb-1">
+                  <span className="text-slate-600">น้ำตาล (WHO)</span>
+                  <span className={macros.sugarG > 24 ? 'text-rose-600' : 'text-[#6D47D8]'}>
+                    {macros.sugarG} / 24 ก.
+                  </span>
+                </div>
+                <div className="h-2 rounded-full bg-white overflow-hidden">
+                  <div
+                    style={{ width: `${Math.min(100, (macros.sugarG / 24) * 100)}%` }}
+                    className={`h-full rounded-full ${macros.sugarG > 24 ? 'bg-rose-400' : 'bg-[#8B6FF7]'}`}
+                  />
+                </div>
+              </div>
+              <div>
+                <div className="flex justify-between text-[11px] font-bold mb-1">
+                  <span className="text-slate-600">น้ำดื่ม</span>
+                  <span className="text-[#0B77B5]">
+                    {log.waterMl.toLocaleString()} / {waterTarget.toLocaleString()}
+                  </span>
+                </div>
+                <div className="h-2 rounded-full bg-white overflow-hidden">
+                  <div
+                    style={{ width: `${Math.min(100, (log.waterMl / waterTarget) * 100)}%` }}
+                    className="h-full rounded-full bg-sky-400"
+                  />
+                </div>
               </div>
             </div>
 
-            <p className="text-sm text-slate-700 leading-relaxed">{log.aiSummary.overview}</p>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="p-4 rounded-2xl bg-emerald-50/80 border border-emerald-200/80">
-                <h5 className="text-xs font-bold text-emerald-800 mb-2">✅ จุดเด่นของวันนี้</h5>
+            {/* Scannable Highlights & Improvements */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="p-3.5 rounded-2xl bg-[#EFFBF5] border border-[#CBEFD9]">
+                <h5 className="text-xs font-bold text-[#0F825C] mb-2">✅ จุดเด่นวันนี้</h5>
                 <ul className="space-y-1.5 text-xs text-slate-700">
                   {log.aiSummary.highlights.map((h, i) => (
-                    <li key={i}>• {h}</li>
+                    <li key={i} className="flex items-start gap-1.5">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 mt-1.5 shrink-0" />
+                      <span>{h}</span>
+                    </li>
                   ))}
                 </ul>
               </div>
-              <div className="p-4 rounded-2xl bg-amber-50/80 border border-amber-200/80">
-                <h5 className="text-xs font-bold text-amber-800 mb-2">💡 สิ่งที่ปรับปรุงเพิ่มได้</h5>
+              <div className="p-3.5 rounded-2xl bg-[#FFF9ED] border border-[#F8DFB1]">
+                <h5 className="text-xs font-bold text-[#B86A14] mb-2">⚡ ปรับเพิ่มได้</h5>
                 <ul className="space-y-1.5 text-xs text-slate-700">
                   {log.aiSummary.improvements.map((imp, i) => (
-                    <li key={i}>• {imp}</li>
+                    <li key={i} className="flex items-start gap-1.5">
+                      <span className="w-1.5 h-1.5 rounded-full bg-amber-400 mt-1.5 shrink-0" />
+                      <span>{imp}</span>
+                    </li>
                   ))}
                 </ul>
               </div>
             </div>
 
-            <div className="p-4 rounded-2xl bg-teal-50 border border-teal-200 text-teal-950 text-xs sm:text-sm">
-              <strong>✨ คำแนะนำสำหรับวันพรุ่งนี้:</strong> {log.aiSummary.tomorrowTip}
+            {/* Short Tomorrow Tip */}
+            <div className="p-3.5 rounded-2xl bg-[#EEF4FF] border border-[#DCEAFF] text-[#2E5AAC] text-xs flex items-start gap-2">
+              <Sparkles className="w-4 h-4 text-[#4B7BF5] shrink-0 mt-0.5" />
+              <div>
+                <strong>ทิปส์พรุ่งนี้:</strong> {log.aiSummary.tomorrowTip}
+              </div>
             </div>
+
+            {/* Collapsible Full Text Overview */}
+            {log.aiSummary.overview && (
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setShowFullOverview((s) => !s)}
+                  className="text-[11px] font-semibold text-slate-400 hover:text-[#4B7BF5] cursor-pointer"
+                >
+                  {showFullOverview ? 'ซ่อนบทวิเคราะห์แบบข้อความ ▲' : 'อ่านบทวิเคราะห์แบบละเอียด ▼'}
+                </button>
+                {showFullOverview && (
+                  <p className="mt-2 p-3 rounded-2xl bg-[#F6F9FF] text-xs text-slate-600 leading-relaxed border border-[#E6EEFF]">
+                    {log.aiSummary.overview}
+                  </p>
+                )}
+              </div>
+            )}
           </div>
         ) : (
           <div className="p-5 rounded-2xl bg-slate-50 border border-dashed border-slate-200 text-center text-xs text-slate-500">
