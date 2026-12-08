@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
 import {
   onAuthStateChanged,
   signInWithEmailAndPassword,
@@ -45,13 +45,25 @@ function requireAuth() {
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
+  const pendingDisplayNameRef = useRef<string | null>(null);
 
   const loadOrCreateProfile = useCallback(
-    async (uid: string, email: string, displayName: string, photoURL?: string) => {
+    async (
+      uid: string,
+      email: string,
+      displayName: string,
+      photoURL?: string,
+      forceDisplayName?: string
+    ) => {
       let existing = await getUserProfile(uid);
+      const preferredName = forceDisplayName || pendingDisplayNameRef.current || displayName;
+
       if (!existing) {
-        existing = createDefaultProfile(uid, email, displayName);
+        existing = createDefaultProfile(uid, email, preferredName);
         if (photoURL) existing.photoURL = photoURL;
+        await saveUserProfile(existing);
+      } else if (forceDisplayName && existing.displayName !== forceDisplayName) {
+        existing = { ...existing, displayName: forceDisplayName };
         await saveUserProfile(existing);
       }
       setUser(existing);
@@ -114,12 +126,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     rememberMe = true
   ) => {
     const fbAuth = requireAuth();
-    await applyPersistence(rememberMe);
-    const cred = await createUserWithEmailAndPassword(fbAuth, email, password);
-    if (displayName) {
-      await updateProfile(cred.user, { displayName });
+    const cleanName = displayName.trim() || email.split('@')[0] || 'ผู้ใช้งาน';
+    pendingDisplayNameRef.current = cleanName;
+    try {
+      await applyPersistence(rememberMe);
+      const cred = await createUserWithEmailAndPassword(fbAuth, email, password);
+      if (cleanName) {
+        await updateProfile(cred.user, { displayName: cleanName });
+      }
+      await loadOrCreateProfile(cred.user.uid, email, cleanName, undefined, cleanName);
+    } finally {
+      pendingDisplayNameRef.current = null;
     }
-    await loadOrCreateProfile(cred.user.uid, email, displayName || email.split('@')[0]);
   };
 
   const loginWithGoogle = async (rememberMe = true) => {

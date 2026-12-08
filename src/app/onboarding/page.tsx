@@ -4,7 +4,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
-  HeartPulse,
   Sparkles,
   ArrowLeft,
   ArrowRight,
@@ -16,6 +15,8 @@ import {
   Loader2,
   RotateCcw,
 } from 'lucide-react';
+import { BrandMark } from '@/components/BrandLogo';
+import PastelInput from '@/components/PastelInput';
 import {
   Area,
   AreaChart,
@@ -265,21 +266,20 @@ export default function OnboardingPage() {
   }
 
   return (
-    <div className="min-h-screen relative overflow-hidden bg-[#f3f7f6] py-8 px-4 sm:px-6">
+    <div className="min-h-screen relative overflow-hidden bg-[#F6F9FF] py-8 px-4 sm:px-6">
       <div className="pointer-events-none fixed inset-0 overflow-hidden">
-        <div className="animate-aurora-1 absolute -top-28 -left-20 w-[460px] h-[460px] rounded-full bg-emerald-300/30 blur-3xl" />
-        <div className="animate-aurora-2 absolute bottom-0 -right-24 w-[460px] h-[460px] rounded-full bg-teal-300/25 blur-3xl" />
+        <div className="absolute inset-x-0 top-0 h-[420px] bg-gradient-to-b from-[#DCEBFF] via-[#EEF5FF] to-transparent" />
+        <div className="animate-aurora-1 absolute -top-28 -left-20 w-[460px] h-[460px] rounded-full bg-[#BFD9FF]/40 blur-3xl" />
+        <div className="animate-aurora-2 absolute bottom-0 -right-24 w-[460px] h-[460px] rounded-full bg-[#E4D9FF]/35 blur-3xl" />
       </div>
 
       <div className="relative z-10 max-w-3xl mx-auto">
         {/* Header */}
         <div className="flex items-center justify-center gap-3 mb-6 text-center">
-          <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-white shadow-lg shadow-emerald-500/30">
-            <HeartPulse className="w-6 h-6" />
-          </div>
+          <BrandMark size={44} />
           <div className="text-left">
-            <h1 className="text-xl sm:text-2xl font-bold text-slate-900">
-              ตั้งค่าเริ่มต้น & วิเคราะห์แผนด้วย AI
+            <h1 className="text-xl sm:text-2xl font-bold text-slate-800">
+              ตั้งค่าเริ่มต้น &amp; วิเคราะห์แผนด้วย AI
             </h1>
             <p className="text-xs text-slate-500">
               กรอกข้อมูล 1 นาที เพื่อสร้างแผนแคลอรี่ สารอาหาร และเส้นทางสู่เป้าหมายเฉพาะคุณ
@@ -297,17 +297,17 @@ export default function OnboardingPage() {
                 key={label}
                 className={`p-3 rounded-2xl border transition-all ${
                   current
-                    ? 'bg-white shadow-md border-emerald-400'
+                    ? 'bg-white shadow-md border-[#4B7BF5]'
                     : done
-                    ? 'bg-emerald-50/80 border-emerald-200'
-                    : 'bg-white/50 border-white/80'
+                    ? 'bg-[#EEF4FF] border-[#DCEAFF]'
+                    : 'bg-white/60 border-white/80'
                 }`}
               >
                 <div className="flex items-center gap-2">
                   <span
                     className={`w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center shrink-0 ${
                       done || current
-                        ? 'bg-gradient-to-br from-emerald-500 to-teal-600 text-white'
+                        ? 'bg-gradient-to-br from-[#4B7BF5] to-[#6FA0FF] text-white'
                         : 'bg-slate-200 text-slate-500'
                     }`}
                   >
@@ -315,7 +315,7 @@ export default function OnboardingPage() {
                   </span>
                   <span
                     className={`text-xs font-semibold truncate ${
-                      current ? 'text-slate-900' : done ? 'text-emerald-800' : 'text-slate-400'
+                      current ? 'text-slate-800' : done ? 'text-[#3563E9]' : 'text-slate-400'
                     }`}
                   >
                     {label}
@@ -351,15 +351,11 @@ export default function OnboardingPage() {
                   </p>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">ชื่อเล่น</label>
-                  <input
-                    type="text"
-                    value={displayName}
-                    onChange={(e) => setDisplayName(e.target.value)}
-                    className="w-full px-4 py-3 rounded-2xl bg-white border border-slate-200 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15 outline-none text-sm"
-                  />
-                </div>
+                <PastelInput
+                  label="ชื่อเล่น"
+                  value={displayName}
+                  onChange={setDisplayName}
+                />
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div>
@@ -462,7 +458,7 @@ export default function OnboardingPage() {
                     whileHover={{ scale: 1.02 }}
                     whileTap={{ scale: 0.97 }}
                     onClick={handleNext}
-                    className="px-6 py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-semibold text-sm shadow-lg shadow-emerald-500/25 flex items-center gap-2 cursor-pointer"
+                    className="px-6 py-3 rounded-full bg-gradient-to-r from-[#4B7BF5] to-[#6FA0FF] text-white font-semibold text-sm shadow-lg shadow-[#4B7BF5]/25 flex items-center gap-2 cursor-pointer"
                   >
                     ถัดไป: ตั้งเป้าหมาย
                     <ArrowRight className="w-4 h-4" />
