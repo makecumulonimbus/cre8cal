@@ -1,16 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import {
-  ArrowRight,
-  ChevronDown,
-  ChevronUp,
-  Droplets,
-  Flame,
-  Scale,
-  Sparkles,
-  Zap,
-} from 'lucide-react';
+import { ArrowRight, ChevronDown, ChevronUp, Sparkles } from 'lucide-react';
 import { AIHealthPlan, UserProfile } from '@/types/health';
 import { calculateBMI, calculateRecommendedCalories, getBMICategory } from '@/lib/healthUtils';
 
@@ -51,13 +42,10 @@ export default function HealthPlanDiagram({
     goal: user.goal,
   });
 
-  // Map BMI 15..38 to 0..100% along the spectrum bar
-  const bmiPercent = Math.max(3, Math.min(97, ((bmi - 15) / (38 - 15)) * 100));
-
+  const bmiPercent = Math.max(4, Math.min(96, ((bmi - 15) / (38 - 15)) * 100));
   const targetWeight = user.targetWeightKg || user.weightKg;
   const diffKg = Number((targetWeight - user.weightKg).toFixed(1));
 
-  // Macro kcal split
   const pKcal = (plan.recommendedProteinG || 0) * 4;
   const cKcal = (plan.recommendedCarbsG || 0) * 4;
   const fKcal = (plan.recommendedFatG || 0) * 9;
@@ -70,24 +58,18 @@ export default function HealthPlanDiagram({
   const dailyWater = user.dailyWaterTargetMl || plan.recommendedWaterMl;
 
   return (
-    <div className={compact ? 'space-y-3.5' : 'pastel-card rounded-[28px] p-5 sm:p-6 space-y-4'}>
+    <div className={compact ? 'space-y-3' : 'pastel-card rounded-[26px] p-5 space-y-4'}>
       {/* Header */}
       {!compact && (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/images/chibi-avo.jpg"
-              alt="Chibi Avo AI Coach"
-              className="w-11 h-11 rounded-2xl object-cover shadow-sm border-2 border-white shrink-0"
-            />
-            <div>
-              <p className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
-                <Sparkles className="w-4 h-4 text-[#4B7BF5]" />
-                แผนสุขภาพส่วนตัวสำหรับคุณ
-              </p>
-              <p className="text-[11px] text-slate-500">
-                {plan.estimatedWeeklyChange || 'แผนคำนวณจากร่างกายและเป้าหมายของคุณ'}
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-[#EEF4FF] text-[#4B7BF5] flex items-center justify-center shrink-0">
+              <Sparkles className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-slate-800 leading-tight truncate">แผนสุขภาพของคุณ</p>
+              <p className="text-[11px] text-slate-400 truncate">
+                {plan.estimatedWeeklyChange || 'เป้าหมายที่คำนวณจากร่างกายของคุณ'}
               </p>
             </div>
           </div>
@@ -95,179 +77,126 @@ export default function HealthPlanDiagram({
             <button
               type="button"
               onClick={onEditGoal}
-              className="text-xs font-semibold text-[#4B7BF5] bg-[#EEF4FF] hover:bg-[#DCEAFF] px-3.5 py-2 rounded-full transition-colors cursor-pointer"
+              className="text-xs font-semibold text-[#4B7BF5] bg-[#EEF4FF] hover:bg-[#DCEAFF] px-3.5 py-1.5 rounded-full transition-colors cursor-pointer shrink-0"
             >
-              ปรับเป้าหมายใหม่
+              ปรับเป้าหมาย
             </button>
           )}
         </div>
       )}
 
-      {/* Row 1: BMI Visual Gauge + Weight Goal Flow */}
+      {/* Priority 1: Core Daily Targets (Uniform Calm Surface) */}
+      <div className="grid grid-cols-3 gap-2 sm:gap-3">
+        <div className="p-3 rounded-2xl bg-[#EEF4FF]/80 border border-[#DCEAFF]">
+          <p className="text-[10px] font-semibold text-[#4B7BF5]">เป้าแคล/วัน</p>
+          <p className="text-base sm:text-xl font-bold text-slate-900 mt-0.5 leading-tight">
+            {dailyCal.toLocaleString()}
+          </p>
+          <p className="text-[10px] text-slate-400">kcal สูงสุด</p>
+        </div>
+
+        <div className="p-3 rounded-2xl bg-[#F6F9FF] border border-[#E6EEFF]">
+          <p className="text-[10px] font-semibold text-slate-500">เป้าหมายน้ำหนัก</p>
+          <p className="text-sm sm:text-lg font-bold text-slate-900 mt-0.5 leading-tight flex items-center gap-1 flex-wrap">
+            <span>{user.weightKg}</span>
+            <ArrowRight className="w-3 h-3 text-[#4B7BF5] shrink-0" />
+            <span className="text-[#3563E9]">{targetWeight}</span>
+          </p>
+          <p className="text-[10px] text-slate-400">
+            {diffKg < 0 ? `ลด ${Math.abs(diffKg)} กก.` : diffKg > 0 ? `เพิ่ม +${diffKg} กก.` : 'คงน้ำหนัก'}
+          </p>
+        </div>
+
+        <div className="p-3 rounded-2xl bg-[#F6F9FF] border border-[#E6EEFF]">
+          <p className="text-[10px] font-semibold text-slate-500">น้ำดื่ม/วัน</p>
+          <p className="text-base sm:text-xl font-bold text-slate-900 mt-0.5 leading-tight">
+            {(dailyWater / 1000).toFixed(1)} <span className="text-xs font-medium text-slate-500">ล.</span>
+          </p>
+          <p className="text-[10px] text-slate-400">~{Math.round(dailyWater / 250)} แก้ว</p>
+        </div>
+      </div>
+
+      {/* Priority 2: Compact Visual Bars (Muted Soft Pastel, Side-by-Side) */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        {/* BMI Spectrum Diagram */}
-        <div className="p-3.5 rounded-2xl bg-[#F6F9FF] border border-[#E6EEFF] space-y-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-bold text-slate-600">ดัชนีมวลกาย (BMI)</span>
-            <span
-              className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
-                bmiInfo.color === 'success'
-                  ? 'bg-[#E1F7EC] text-[#0F825C]'
-                  : bmiInfo.color === 'warning'
-                  ? 'bg-[#FFF3DC] text-[#B86A14]'
-                  : bmiInfo.color === 'error'
-                  ? 'bg-[#FFE7EC] text-[#C94160]'
-                  : 'bg-[#E5F0FF] text-[#3563E9]'
-              }`}
-            >
-              {bmi} • {bmiInfo.label}
+        {/* BMI Soft Spectrum */}
+        <div className="p-3.5 rounded-2xl bg-[#FAFBFD] border border-[#EDF2FA] space-y-2">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-semibold text-slate-600">ดัชนีมวลกาย (BMI)</span>
+            <span className="font-bold text-slate-800">
+              {bmi}{' '}
+              <span className="text-[11px] font-medium text-slate-500">• {bmiInfo.label}</span>
             </span>
           </div>
-
-          {/* 4-zone color bar with marker */}
-          <div className="relative pt-2 pb-1">
-            <div className="h-2.5 w-full rounded-full overflow-hidden flex">
-              <div className="h-full bg-sky-300" style={{ width: '16%' }} />
-              <div className="h-full bg-emerald-400" style={{ width: '20%' }} />
-              <div className="h-full bg-amber-300" style={{ width: '14%' }} />
-              <div className="h-full bg-rose-400" style={{ width: '50%' }} />
+          <div className="relative pt-1.5 pb-0.5">
+            <div className="h-2 w-full rounded-full overflow-hidden flex opacity-85">
+              <div className="h-full bg-[#BAE0FF]" style={{ width: '16%' }} />
+              <div className="h-full bg-[#A8E6CE]" style={{ width: '20%' }} />
+              <div className="h-full bg-[#FCE0A2]" style={{ width: '14%' }} />
+              <div className="h-full bg-[#F8B4C4]" style={{ width: '50%' }} />
             </div>
             <div
               style={{ left: `${bmiPercent}%` }}
-              className="absolute top-0.5 -translate-x-1/2 w-4 h-4 rounded-full bg-white border-[3px] border-[#4B7BF5] shadow-md"
-              title={`BMI ${bmi}`}
+              className="absolute top-0.5 -translate-x-1/2 w-3.5 h-3.5 rounded-full bg-white border-[2.5px] border-[#4B7BF5] shadow-sm"
             />
           </div>
-          <div className="flex justify-between text-[10px] font-semibold text-slate-400">
+          <div className="flex justify-between text-[10px] text-slate-400">
             <span>ผอม</span>
-            <span>ปกติ (18.5–22.9)</span>
+            <span>ปกติ</span>
             <span>ท้วม</span>
-            <span>อ้วน (25+)</span>
+            <span>อ้วน</span>
           </div>
         </div>
 
-        {/* Weight Journey Diagram */}
-        <div className="p-3.5 rounded-2xl bg-[#F4FBF8] border border-[#D4F2E4] flex flex-col justify-between gap-2">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-600 flex items-center gap-1">
-              <Scale className="w-3.5 h-3.5 text-[#159A6E]" /> เส้นทางน้ำหนัก
-            </span>
-            <span className="px-2 py-0.5 rounded-full bg-white text-[#0F825C] text-[10px] font-bold border border-[#CBEFD9]">
-              {diffKg < 0
-                ? `ลด ${Math.abs(diffKg)} กก.`
-                : diffKg > 0
-                ? `เพิ่ม +${diffKg} กก.`
-                : 'คงน้ำหนัก'}
+        {/* Macro Soft Ratio Bar */}
+        <div className="p-3.5 rounded-2xl bg-[#FAFBFD] border border-[#EDF2FA] space-y-2">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-semibold text-slate-600">สัดส่วนสารอาหาร/วัน</span>
+            <span className="text-[11px] text-slate-400">
+              P {pPct}% • C {cPct}% • F {fPct}%
             </span>
           </div>
-          <div className="flex items-center justify-between gap-2 bg-white/85 rounded-xl px-3.5 py-2.5 border border-[#DDF5E9]">
-            <div>
-              <p className="text-[10px] text-slate-400">ปัจจุบัน</p>
-              <p className="text-lg font-bold text-slate-800 leading-tight">
-                {user.weightKg} <span className="text-xs font-medium text-slate-500">กก.</span>
-              </p>
+          <div className="pt-1.5 pb-0.5">
+            <div className="h-2 w-full rounded-full overflow-hidden flex bg-slate-100">
+              <div className="h-full bg-[#7ECBA9]" style={{ width: `${pPct}%` }} />
+              <div className="h-full bg-[#92B8FA]" style={{ width: `${cPct}%` }} />
+              <div className="h-full bg-[#C9B8FA]" style={{ width: `${fPct}%` }} />
             </div>
-            <div className="flex items-center gap-1 text-[#22C58B]">
-              <span className="w-6 h-0.5 bg-[#8CE0BE] rounded-full" />
-              <ArrowRight className="w-4 h-4" />
-            </div>
-            <div className="text-right">
-              <p className="text-[10px] text-slate-400">เป้าหมาย</p>
-              <p className="text-lg font-bold text-[#0F825C] leading-tight">
-                {targetWeight} <span className="text-xs font-medium text-[#159A6E]">กก.</span>
-              </p>
-            </div>
+          </div>
+          <div className="flex items-center justify-between text-[10px] font-medium text-slate-500">
+            <span className="flex items-center gap-1">
+              <span className="w-2 h-2 rounded-full bg-[#7ECBA9]" /> โปรตีน {plan.recommendedProteinG}g
+            </span>
+            <span className="flex items-center gap-1">
+              <span className="w-2 h-2 rounded-full bg-[#92B8FA]" /> คาร์บ {plan.recommendedCarbsG}g
+            </span>
+            <span className="flex items-center gap-1">
+              <span className="w-2 h-2 rounded-full bg-[#C9B8FA]" /> ไขมัน {plan.recommendedFatG}g
+            </span>
           </div>
         </div>
       </div>
 
-      {/* Row 2: 4 Clean Energy & Water Tiles */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-        <div className="p-3 rounded-2xl bg-[#EEF4FF] border border-[#DCEAFF]">
-          <p className="text-[10px] font-semibold text-[#3B68D8] flex items-center gap-1">
-            <Flame className="w-3 h-3" /> เป้าแคล/วัน
-          </p>
-          <p className="text-lg font-bold text-[#2E5AAC] mt-0.5 leading-tight">
-            {dailyCal.toLocaleString()}
-          </p>
-          <p className="text-[10px] text-slate-500">kcal สูงสุด</p>
-        </div>
-
-        <div className="p-3 rounded-2xl bg-[#F5F1FF] border border-[#E5DCFF]">
-          <p className="text-[10px] font-semibold text-[#6D47D8] flex items-center gap-1">
-            <Zap className="w-3 h-3" /> เผาผลาญปกติ
-          </p>
-          <p className="text-lg font-bold text-[#5936BA] mt-0.5 leading-tight">
-            {calc.tdee.toLocaleString()}
-          </p>
-          <p className="text-[10px] text-slate-500">TDEE (BMR {calc.bmr.toLocaleString()})</p>
-        </div>
-
-        <div className="p-3 rounded-2xl bg-[#EFFBF5] border border-[#CBEFD9]">
-          <p className="text-[10px] font-semibold text-[#0F825C]">โปรตีนแนะนำ</p>
-          <p className="text-lg font-bold text-[#0D6E4E] mt-0.5 leading-tight">
-            {plan.recommendedProteinG} ก.
-          </p>
-          <p className="text-[10px] text-slate-500">ต่อวัน ({pPct}%)</p>
-        </div>
-
-        <div className="p-3 rounded-2xl bg-[#ECFAFF] border border-[#C7ECFF]">
-          <p className="text-[10px] font-semibold text-[#0B77B5] flex items-center gap-1">
-            <Droplets className="w-3 h-3" /> น้ำดื่มแนะนำ
-          </p>
-          <p className="text-lg font-bold text-[#096296] mt-0.5 leading-tight">
-            {(dailyWater / 1000).toFixed(1)} ลิตร
-          </p>
-          <p className="text-[10px] text-slate-500">~{Math.round(dailyWater / 250)} แก้ว/วัน</p>
-        </div>
-      </div>
-
-      {/* Row 3: Visual Macro Ratio Bar */}
-      <div className="p-3.5 rounded-2xl bg-white border border-[#E6EEFF] space-y-2">
-        <div className="flex items-center justify-between text-xs">
-          <span className="font-bold text-slate-700">สัดส่วนสารอาหารแนะนำต่อวัน</span>
-          <span className="text-[11px] text-slate-400">
-            P {pPct}% • C {cPct}% • F {fPct}%
-          </span>
-        </div>
-        <div className="h-3 w-full rounded-full overflow-hidden flex bg-slate-100">
-          <div className="h-full bg-emerald-400" style={{ width: `${pPct}%` }} />
-          <div className="h-full bg-amber-400" style={{ width: `${cPct}%` }} />
-          <div className="h-full bg-indigo-400" style={{ width: `${fPct}%` }} />
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold">
-          <span className="flex items-center gap-1.5 text-emerald-700">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
-            โปรตีน {plan.recommendedProteinG}g
-          </span>
-          <span className="flex items-center gap-1.5 text-amber-700">
-            <span className="w-2.5 h-2.5 rounded-full bg-amber-400" />
-            คาร์บ {plan.recommendedCarbsG}g
-          </span>
-          <span className="flex items-center gap-1.5 text-indigo-700">
-            <span className="w-2.5 h-2.5 rounded-full bg-indigo-400" />
-            ไขมัน {plan.recommendedFatG}g
-          </span>
-        </div>
-      </div>
-
-      {/* Collapsible Full AI Note */}
-      {plan.summary && (
-        <div>
+      {/* Priority 3: Secondary Meta & Collapsible Note in 1 Clean Line */}
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-slate-400">
+        <span>
+          เผาผลาญปกติ TDEE {calc.tdee.toLocaleString()} • BMR {calc.bmr.toLocaleString()} kcal
+        </span>
+        {plan.summary && (
           <button
             type="button"
             onClick={() => setShowRawText((s) => !s)}
-            className="text-[11px] font-semibold text-slate-400 hover:text-[#4B7BF5] flex items-center gap-1 cursor-pointer transition-colors"
+            className="font-semibold text-slate-400 hover:text-[#4B7BF5] inline-flex items-center gap-1 cursor-pointer transition-colors"
           >
             {showRawText ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-            {showRawText ? 'ซ่อนคำอธิบายแบบข้อความ' : 'ดูคำอธิบายเพิ่มเติมจาก AI'}
+            {showRawText ? 'ซ่อนรายละเอียด' : 'รายละเอียด AI'}
           </button>
-          {showRawText && (
-            <p className="mt-2 p-3 rounded-2xl bg-[#F6F9FF] text-xs text-slate-600 leading-relaxed border border-[#E6EEFF]">
-              {plan.summary}
-            </p>
-          )}
-        </div>
+        )}
+      </div>
+
+      {showRawText && plan.summary && (
+        <p className="p-3 rounded-2xl bg-[#F6F9FF] text-xs text-slate-600 leading-relaxed border border-[#E6EEFF]">
+          {plan.summary}
+        </p>
       )}
     </div>
   );
