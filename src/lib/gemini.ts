@@ -6,10 +6,34 @@ export function getGeminiApiKey(): string | undefined {
   return process.env.GEMINI_API_KEY?.trim() || undefined;
 }
 
-/**
- * Dynamically discovers the newest available Gemini Flash model for the user's API key
- * via the Gemini models list endpoint so we never get stuck on deprecated model IDs.
- */
+export function formatGeminiErrorThai(error: unknown): { message: string; status: number } {
+  const raw = error instanceof Error ? error.message : String(error);
+  const lower = raw.toLowerCase();
+
+  if (lower.includes('429') || lower.includes('quota') || lower.includes('resource_exhausted')) {
+    return {
+      status: 429,
+      message: 'โควต้า Gemini AI เต็ม (429) กรุณารอสักครู่หรือตรวจสอบแพ็กเกจ/Billing ของ API Key ครับ',
+    };
+  }
+  if (lower.includes('api_key_invalid') || lower.includes('api key not valid') || lower.includes('401') || lower.includes('403')) {
+    return {
+      status: 403,
+      message: 'Gemini API Key ไม่ถูกต้องหรือไม่มีสิทธิ์ใช้งาน กรุณาตรวจสอบคีย์ใน Environment Variables ครับ',
+    };
+  }
+  if (lower.includes('not configured')) {
+    return {
+      status: 503,
+      message: 'ยังไม่ได้ตั้งค่า GEMINI_API_KEY ในระบบ กรุณาใส่คีย์ก่อนใช้งาน AI ครับ',
+    };
+  }
+  return {
+    status: 502,
+    message: 'AI ไม่สามารถวิเคราะห์รูปภาพได้ในขณะนี้ กรุณาลองใหม่หรือกรอกข้อมูลเองครับ',
+  };
+}
+
 async function discoverAvailableFlashModels(apiKey: string): Promise<string[]> {
   try {
     const res = await fetch(
@@ -34,15 +58,15 @@ async function discoverAvailableFlashModels(apiKey: string): Promise<string[]> {
       )
       .map((m) => m.name!.replace(/^models\//, ''));
 
-    // Prefer Flash models (newest version first), then any other Gemini text/multimodal model
-    const flashModels = usable
-      .filter((n) => n.includes('flash'))
+    // Prefer stable Flash models first (avoid preview/exp models with 0 free quota), then flash-lite, then others
+    const stableFlash = usable
+      .filter((n) => n.includes('flash') && !n.includes('exp') && !n.includes('preview'))
       .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
-    const otherModels = usable
-      .filter((n) => !n.includes('flash'))
+    const previewFlash = usable
+      .filter((n) => n.includes('flash') && (n.includes('exp') || n.includes('preview')))
       .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
 
-    return [...flashModels, ...otherModels].slice(0, 5);
+    return [...stableFlash, ...previewFlash].slice(0, 6);
   } catch {
     return [];
   }
@@ -73,6 +97,19 @@ async function callModelJson(ai: GoogleGenAI, model: string, parts: Part[]): Pro
   }
 }
 
+function isRetryableModelError(msg: string): boolean {
+  const lower = msg.toLowerCase();
+  return (
+    lower.includes('404') ||
+    lower.includes('not found') ||
+    lower.includes('no longer available') ||
+    lower.includes('429') ||
+    lower.includes('quota') ||
+    lower.includes('resource_exhausted') ||
+    lower.includes('503')
+  );
+}
+
 export async function generateGeminiJson(parts: Part[]): Promise<{ text: string; model: string }> {
   const apiKey = getGeminiApiKey();
   if (!apiKey) {
@@ -87,7 +124,6 @@ export async function generateGeminiJson(parts: Part[]): Promise<{ text: string;
 
   let lastError: unknown;
 
-  // 1. Try explicit env model or cached working model first (0ms overhead)
   for (const model of initialCandidates) {
     try {
       const text = await callModelJson(ai, model, parts);
@@ -96,7 +132,7 @@ export async function generateGeminiJson(parts: Part[]): Promise<{ text: string;
     } catch (err) {
       lastError = err;
       const msg = err instanceof Error ? err.message : String(err);
-      if (msg.includes('404') || msg.includes('not found') || msg.includes('no longer available') || msg.includes('503')) {
+      if (isRetryableModelError(msg)) {
         if (cachedWorkingModel === model) cachedWorkingModel = null;
         continue;
       }
@@ -104,7 +140,6 @@ export async function generateGeminiJson(parts: Part[]): Promise<{ text: string;
     }
   }
 
-  // 2. Auto-discover available Flash models for this exact API key
   const discovered = await discoverAvailableFlashModels(apiKey);
   const candidates = discovered.filter((m) => !initialCandidates.includes(m));
 
@@ -116,7 +151,7 @@ export async function generateGeminiJson(parts: Part[]): Promise<{ text: string;
     } catch (err) {
       lastError = err;
       const msg = err instanceof Error ? err.message : String(err);
-      if (msg.includes('404') || msg.includes('not found') || msg.includes('no longer available') || msg.includes('503')) {
+      if (isRetryableModelError(msg)) {
         continue;
       }
       throw err;

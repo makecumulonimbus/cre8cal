@@ -161,32 +161,34 @@ export default function FoodLibraryPage() {
           mode: 'label',
         }),
       });
-      if (!res.ok) throw new Error('อ่านฉลากไม่สำเร็จ');
-      const data = (await res.json()) as FoodAnalysisResult;
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.error || 'AI ไม่สามารถอ่านรูปฉลากได้ กรุณาลองใหม่หรือกรอกเองครับ');
+      }
+      const parsed = data as FoodAnalysisResult;
 
-      setName(data.name || '');
-      setBrand(data.brand || '');
-      setItemCategory(data.itemCategory || 'drink');
-      setPortion(data.portion || '');
-      setCalories(String(data.calories ?? ''));
-      setProteinG(String(data.proteinG ?? 0));
-      setCarbsG(String(data.carbsG ?? 0));
-      setFatG(String(data.fatG ?? 0));
-      setSugarG(String(data.sugarG ?? 0));
-      setSodiumMg(String(data.sodiumMg ?? 0));
-      setFiberG(String(data.fiberG ?? 0));
+      setName(parsed.name || '');
+      setBrand(parsed.brand || '');
+      setItemCategory(parsed.itemCategory || 'drink');
+      setPortion(parsed.portion || '');
+      setCalories(String(parsed.calories ?? ''));
+      setProteinG(String(parsed.proteinG ?? 0));
+      setCarbsG(String(parsed.carbsG ?? 0));
+      setFatG(String(parsed.fatG ?? 0));
+      setSugarG(String(parsed.sugarG ?? 0));
+      setSodiumMg(String(parsed.sodiumMg ?? 0));
+      setFiberG(String(parsed.fiberG ?? 0));
       setFromLabel(true);
-      setAiTip(
-        `${data.healthTip}${
-          data.isMock ? ' (โหมดจำลอง — ใส่ GEMINI_API_KEY ใน .env.local เพื่ออ่านฉลากจริง)' : ''
-        }`
-      );
+      setAiTip(parsed.healthTip || null);
       setToast({
-        msg: 'AI อ่านฉลากโภชนาการเสร็จแล้ว! ตรวจสอบตัวเลขแล้วกดบันทึกลงคลังได้เลยครับ',
+        msg: 'AI อ่านฉลากโภชนาการเสร็จแล้ว! ตรวจสอบตัวเลขแล้วกดบันทึกลงฐานข้อมูลได้เลยครับ',
         type: 'info',
       });
-    } catch {
-      setToast({ msg: 'ไม่สามารถอ่านรูปฉลากได้ กรุณาถ่ายให้ชัดขึ้นหรือกรอกเองครับ', type: 'error' });
+    } catch (err) {
+      setToast({
+        msg: err instanceof Error ? err.message : 'ไม่สามารถอ่านรูปฉลากได้ กรุณาลองใหม่หรือกรอกเองครับ',
+        type: 'error',
+      });
     } finally {
       setScanning(false);
       e.target.value = '';

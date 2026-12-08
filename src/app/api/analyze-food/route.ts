@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { FoodAnalysisResult, FoodItemCategory } from '@/types/health';
-import { generateGeminiJson, getGeminiApiKey } from '@/lib/gemini';
+import { formatGeminiErrorThai, generateGeminiJson, getGeminiApiKey } from '@/lib/gemini';
 
 export const maxDuration = 30;
 
@@ -91,20 +91,10 @@ export async function POST(req: NextRequest) {
     const apiKey = getGeminiApiKey();
 
     if (!apiKey) {
-      if (mode === 'label') {
-        return NextResponse.json({
-          ...MOCK_LABEL_SAMPLE,
-          name: hint ? hint : MOCK_LABEL_SAMPLE.name,
-          isMock: true,
-        });
-      }
-      const idx = imageBase64.length % MOCK_FOOD_SAMPLES.length;
-      const sample = MOCK_FOOD_SAMPLES[idx];
-      return NextResponse.json({
-        ...sample,
-        name: hint ? `${hint} (${sample.name})` : sample.name,
-        isMock: true,
-      });
+      return NextResponse.json(
+        { error: 'ยังไม่ได้ตั้งค่า GEMINI_API_KEY ในระบบ กรุณาใส่คีย์ก่อนใช้งาน AI ครับ' },
+        { status: 503 }
+      );
     }
 
     const prompt =
@@ -183,13 +173,8 @@ ${hint ? `ข้อมูลเพิ่มเติมจากผู้ใช�
     return NextResponse.json(result);
   } catch (error) {
     console.error('Food/Label analysis error:', error);
-    const errMsg = error instanceof Error ? error.message : String(error);
-    const fallback = mode === 'label' ? MOCK_LABEL_SAMPLE : MOCK_FOOD_SAMPLES[0];
-    return NextResponse.json({
-      ...fallback,
-      confidence: 'โหมดสำรอง (เชื่อมต่อ Gemini ไม่สำเร็จ)',
-      debugError: errMsg.slice(0, 220),
-      isMock: true,
-    });
+    const { message, status } = formatGeminiErrorThai(error);
+    const debugError = error instanceof Error ? error.message.slice(0, 220) : String(error);
+    return NextResponse.json({ error: message, debugError }, { status });
   }
 }

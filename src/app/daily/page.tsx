@@ -400,8 +400,11 @@ function DailyLogContent() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ imageBase64: base64, mimeType, hint: photoHint }),
       });
-      if (!res.ok) throw new Error('วิเคราะห์รูปไม่สำเร็จ');
-      const data = (await res.json()) as FoodAnalysisResult;
+      const raw = await res.json();
+      if (!res.ok) {
+        throw new Error(raw?.error || 'AI ไม่สามารถวิเคราะห์รูปภาพได้ กรุณาลองใหม่หรือกรอกเองครับ');
+      }
+      const data = raw as FoodAnalysisResult;
       setMealName(data.name);
       setMealCalories(String(data.calories));
       setMealProtein(String(data.proteinG));
@@ -411,12 +414,13 @@ function DailyLogContent() {
       setMealSodium(data.sodiumMg !== undefined ? String(data.sodiumMg) : '');
       setMealPortion(data.portion || '');
       setMealErrors({});
-      setAiFoodTip(
-        `${data.healthTip}${data.isMock ? ' (โหมดจำลอง — ใส่ GEMINI_API_KEY ใน .env.local เพื่อวิเคราะห์รูปจริง)' : ''}`
-      );
-      setToast({ msg: 'AI วิเคราะห์รูปอาหารเสร็จแล้ว! ตรวจสอบแล้วกดบันทึกเพื่อเก็บลงคลัง DB ได้เลยครับ', type: 'info' });
-    } catch {
-      setToast({ msg: 'ไม่สามารถวิเคราะห์รูปภาพได้ กรุณาลองใหม่', type: 'error' });
+      setAiFoodTip(data.healthTip || null);
+      setToast({ msg: 'AI วิเคราะห์รูปอาหารเสร็จแล้ว! ตรวจสอบแล้วกดบันทึกได้เลยครับ', type: 'info' });
+    } catch (err) {
+      setToast({
+        msg: err instanceof Error ? err.message : 'ไม่สามารถวิเคราะห์รูปภาพได้ กรุณาลองใหม่',
+        type: 'error',
+      });
     } finally {
       setAnalyzingPhoto(false);
       e.target.value = '';
