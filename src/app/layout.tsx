@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Prompt } from 'next/font/google';
 import { AuthProvider } from '@/context/AuthContext';
 import SplashScreen from '@/components/SplashScreen';
@@ -15,6 +15,15 @@ export const metadata: Metadata = {
   title: 'Cre8Cal — แอปดูแลสุขภาพ & คำนวณแคลอรี่ด้วย AI',
   description:
     'ถ่ายรูปอาหารให้ AI คำนวณแคลอรี่ ปฏิทินเช็กอินสุขภาพรายวัน แผนสุขภาพจาก AI และสรุปผลร่างกายรายเดือน โดย Cre8Cal',
+  appleWebApp: {
+    capable: true,
+    title: 'Cre8Cal',
+    statusBarStyle: 'default',
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: '#F6F9FF',
 };
 
 export default function RootLayout({

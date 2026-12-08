@@ -22,6 +22,9 @@ import {
   Star,
   ScanBarcode,
   SlidersHorizontal,
+  Wand2,
+  MapPin,
+  RefreshCw,
 } from 'lucide-react';
 import AppShell from '@/components/AppShell';
 import FastingTimerCard from '@/components/FastingTimerCard';
@@ -135,7 +138,22 @@ const QUICK_WORKOUT_PRESETS = [
   { name: 'โยคะ / ยืดเหยียด', category: 'โยคะ / พิลาทิส', exercisesCount: 10, setsOrDuration: '30 นาที', durationMinutes: 30, caloriesBurned: 120 },
 ];
 
-type ActiveModal = 'meal' | 'exercise' | 'wellness' | null;
+type ActiveModal = 'meal' | 'exercise' | 'wellness' | 'suggest' | null;
+
+interface SuggestedMealItem {
+  name: string;
+  portion: string;
+  calories: number;
+  proteinG: number;
+  carbsG: number;
+  fatG: number;
+  sugarG: number;
+  sodiumMg: number;
+  whereToFind: string;
+  reason: string;
+}
+
+const SUGGEST_PREFS = ['อะไรก็ได้', 'ของใน 7-11', 'ร้านตามสั่ง', 'โปรตีนสูง', 'เบาๆ แคลน้อย'];
 
 function DailyLogContent() {
   const { user } = useAuth();
@@ -229,6 +247,12 @@ function DailyLogContent() {
   // AI Summary
   const [generatingSummary, setGeneratingSummary] = useState(false);
   const [showFullOverview, setShowFullOverview] = useState(false);
+
+  // AI "What to eat next?" Meal Suggestions
+  const [suggestMealType, setSuggestMealType] = useState<MealType>('dinner');
+  const [suggestPref, setSuggestPref] = useState('อะไรก็ได้');
+  const [loadingSuggest, setLoadingSuggest] = useState(false);
+  const [suggestedMeals, setSuggestedMeals] = useState<SuggestedMealItem[]>([]);
 
   useEffect(() => {
     const tStr = getTodayStr();
@@ -568,6 +592,71 @@ function DailyLogContent() {
     }
   };
 
+  const fetchMealSuggestions = async (
+    targetMealType: MealType = suggestMealType,
+    targetPref: string = suggestPref
+  ) => {
+    setLoadingSuggest(true);
+    try {
+      const remCal = Math.max(150, (user?.dailyCalorieTarget || 2000) - getTotalCaloriesIn(log));
+      const targetProtein = user?.aiHealthPlan?.recommendedProteinG || Math.round((user?.weightKg || 65) * 1.4);
+      const curMacros = getTotalMacros(log);
+      const remProtein = Math.max(10, targetProtein - curMacros.proteinG);
+      const remSugar = Math.max(0, 24 - curMacros.sugarG);
+
+      const res = await fetch('/api/suggest-meals', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          remainingCalories: remCal,
+          remainingProteinG: remProtein,
+          remainingSugarG: remSugar,
+          mealTypeLabel: MEAL_TYPE_LABELS[targetMealType],
+          preference: targetPref,
+          goal: user?.goal || 'lose',
+          recentMeals: log.meals.map((m) => m.name),
+        }),
+      });
+      if (!res.ok) throw new Error('แนะนำเมนูไม่สำเร็จ');
+      const data = await res.json();
+      setSuggestedMeals(Array.isArray(data.suggestions) ? data.suggestions : []);
+    } catch {
+      setToast({ msg: 'ไม่สามารถดึงเมนูแนะนำได้ กรุณาลองใหม่', type: 'error' });
+    } finally {
+      setLoadingSuggest(false);
+    }
+  };
+
+  const openSuggestModal = () => {
+    const hour = new Date().getHours();
+    const defaultType: MealType = hour < 11 ? 'breakfast' : hour < 15 ? 'lunch' : hour < 21 ? 'dinner' : 'snack';
+    setSuggestMealType(defaultType);
+    setActiveModal('suggest');
+    fetchMealSuggestions(defaultType, suggestPref);
+  };
+
+  const handleLogSuggestedMeal = async (item: SuggestedMealItem) => {
+    const newMeal: MealEntry = {
+      id: generateId(),
+      name: item.name,
+      mealType: suggestMealType,
+      calories: item.calories,
+      proteinG: item.proteinG,
+      carbsG: item.carbsG,
+      fatG: item.fatG,
+      sugarG: item.sugarG,
+      sodiumMg: item.sodiumMg,
+      portion: item.portion,
+      aiAnalyzed: true,
+      createdAt: new Date().toISOString(),
+    };
+    await persistLog(
+      { ...log, meals: [...log.meals, newMeal] },
+      `เพิ่ม "${item.name}" (${item.calories} kcal) แล้ว! 🍽️`
+    );
+    setActiveModal(null);
+  };
+
   const calTarget = user?.dailyCalorieTarget || 2000;
   const waterTarget = user?.dailyWaterTargetMl || 2000;
   const calIn = getTotalCaloriesIn(log);
@@ -873,6 +962,13 @@ function DailyLogContent() {
               </h2>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={openSuggestModal}
+                className="px-2.5 py-1.5 rounded-xl bg-[#F4EEFF] hover:bg-[#EAE0FF] text-[#6D47D8] text-xs font-bold flex items-center gap-1 cursor-pointer transition-colors"
+              >
+                <Wand2 className="w-3.5 h-3.5" /> กินอะไรดี?
+              </button>
               <button
                 type="button"
                 onClick={() => router.push('/foods')}
@@ -1866,6 +1962,144 @@ function DailyLogContent() {
           </div>
 
           <FastingTimerCard />
+        </div>
+      </PastelModal>
+
+      {/* ==================== MODAL 4: AI "WHAT TO EAT NEXT?" ==================== */}
+      <PastelModal
+        open={activeModal === 'suggest'}
+        onClose={() => setActiveModal(null)}
+        title="มื้อนี้กินอะไรดี?"
+        subtitle="AI แนะนำ 3 เมนูไทยตามโควต้าแคลอรี่และโปรตีนที่เหลือของวันนี้"
+        icon={<Wand2 className="w-5 h-5" />}
+        maxWidthClass="max-w-xl"
+      >
+        <div className="space-y-4">
+          {/* Remaining Budget Strip */}
+          <div className="grid grid-cols-3 gap-2 p-3 rounded-2xl bg-[#F6F9FF] border border-[#E6EEFF] text-center">
+            <div>
+              <p className="text-[10px] text-slate-400 font-semibold">แคลอรี่เหลือ</p>
+              <p className="text-sm font-bold text-[#3563E9]">
+                {Math.max(0, calTarget - calIn).toLocaleString()} kcal
+              </p>
+            </div>
+            <div>
+              <p className="text-[10px] text-slate-400 font-semibold">โปรตีนควรเพิ่ม</p>
+              <p className="text-sm font-bold text-[#0F825C]">
+                {Math.max(
+                  0,
+                  (user?.aiHealthPlan?.recommendedProteinG || Math.round((user?.weightKg || 65) * 1.4)) -
+                    macros.proteinG
+                )}{' '}
+                ก.
+              </p>
+            </div>
+            <div>
+              <p className="text-[10px] text-slate-400 font-semibold">น้ำตาลเหลือ (WHO)</p>
+              <p className={`text-sm font-bold ${macros.sugarG >= 24 ? 'text-rose-600' : 'text-[#6D47D8]'}`}>
+                {Math.max(0, 24 - macros.sugarG)} ก.
+              </p>
+            </div>
+          </div>
+
+          {/* Meal Type & Preference Pills */}
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap gap-1.5">
+              {(Object.entries(MEAL_TYPE_LABELS) as [MealType, string][]).map(([k, label]) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => {
+                    setSuggestMealType(k);
+                    fetchMealSuggestions(k, suggestPref);
+                  }}
+                  className={`px-3 py-1.5 rounded-full text-xs font-semibold cursor-pointer transition-colors ${
+                    suggestMealType === k
+                      ? 'bg-[#4B7BF5] text-white'
+                      : 'bg-[#F1F6FF] text-slate-600 hover:bg-[#E4EEFF]'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {SUGGEST_PREFS.map((pref) => (
+                <button
+                  key={pref}
+                  type="button"
+                  onClick={() => {
+                    setSuggestPref(pref);
+                    fetchMealSuggestions(suggestMealType, pref);
+                  }}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer border transition-colors ${
+                    suggestPref === pref
+                      ? 'bg-[#F4EEFF] border-[#C9B6FF] text-[#6D47D8]'
+                      : 'bg-white border-[#E6EEFF] text-slate-500 hover:bg-[#F6F9FF]'
+                  }`}
+                >
+                  {pref}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Suggestions List */}
+          {loadingSuggest ? (
+            <div className="py-10 flex flex-col items-center justify-center gap-2 text-slate-500 text-xs">
+              <Loader2 className="w-7 h-7 animate-spin text-[#4B7BF5]" />
+              <span>AI กำลังคัดเลือกเมนูไทยที่เหมาะกับโควต้าของคุณ...</span>
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {suggestedMeals.map((item, idx) => (
+                <div
+                  key={`${item.name}-${idx}`}
+                  className="p-4 rounded-2xl bg-white border border-[#E6EEFF] hover:border-[#BFD5FF] transition-colors space-y-2"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#F1F6FF] text-[#3563E9] text-[10px] font-bold mb-1">
+                        <MapPin className="w-2.5 h-2.5" /> {item.whereToFind}
+                      </span>
+                      <h4 className="text-sm font-bold text-slate-900 leading-snug">{item.name}</h4>
+                      <p className="text-[11px] text-slate-500 mt-0.5">{item.reason}</p>
+                    </div>
+                    <span className="px-2.5 py-1 rounded-xl bg-[#EEF4FF] text-[#3563E9] text-xs font-bold shrink-0">
+                      {item.calories} kcal
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-100">
+                    <div className="flex flex-wrap gap-2 text-[11px] text-slate-500 font-medium">
+                      <span>โปรตีน {item.proteinG}g</span>
+                      <span>• คาร์บ {item.carbsG}g</span>
+                      <span>• ไขมัน {item.fatG}g</span>
+                      <span>• น้ำตาล {item.sugarG}g</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleLogSuggestedMeal(item)}
+                      className="px-3 py-1.5 rounded-full bg-[#4B7BF5] hover:bg-[#3B68E0] text-white text-xs font-bold flex items-center gap-1 cursor-pointer transition-colors"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> บันทึกมื้อนี้
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <button
+            type="button"
+            disabled={loadingSuggest}
+            onClick={() => fetchMealSuggestions(suggestMealType, suggestPref)}
+            className="w-full py-2.5 rounded-full bg-[#F1F6FF] hover:bg-[#E4EEFF] text-[#3563E9] text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loadingSuggest ? 'animate-spin' : ''}`} />
+            ขอเมนูแนะนำชุดใหม่
+          </button>
         </div>
       </PastelModal>
 
