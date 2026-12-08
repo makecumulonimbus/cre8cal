@@ -18,6 +18,7 @@ import {
 import { BrandMark } from '@/components/BrandLogo';
 import PastelInput from '@/components/PastelInput';
 import PastelSelect from '@/components/PastelSelect';
+import PastelNumberPicker from '@/components/PastelNumberPicker';
 import {
   Area,
   AreaChart,
@@ -386,37 +387,36 @@ export default function OnboardingPage() {
                       { value: 'other', label: 'ไม่ระบุ' },
                     ]}
                   />
-                  <PastelInput
-                    label="อายุ (ปี)"
-                    type="number"
-                    required
+                  <PastelNumberPicker
+                    label="อายุ"
+                    unit="ปี"
+                    min={14}
+                    max={80}
+                    step={1}
                     value={age}
                     onChange={setAge}
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-3.5">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">ส่วนสูง (ซม.)</label>
-                    <input
-                      type="number"
-                      required
-                      value={heightCm}
-                      onChange={(e) => setHeightCm(e.target.value)}
-                      className="w-full px-4 py-3 rounded-2xl bg-white border border-slate-200 focus:border-emerald-500 outline-none text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">น้ำหนัก (กก.)</label>
-                    <input
-                      type="number"
-                      step="0.1"
-                      required
-                      value={weightKg}
-                      onChange={(e) => setWeightKg(e.target.value)}
-                      className="w-full px-4 py-3 rounded-2xl bg-white border border-slate-200 focus:border-emerald-500 outline-none text-sm"
-                    />
-                  </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <PastelNumberPicker
+                    label="ส่วนสูง"
+                    unit="ซม."
+                    min={130}
+                    max={210}
+                    step={1}
+                    value={heightCm}
+                    onChange={setHeightCm}
+                  />
+                  <PastelNumberPicker
+                    label="น้ำหนักปัจจุบัน"
+                    unit="กก."
+                    min={35}
+                    max={160}
+                    step={0.5}
+                    value={weightKg}
+                    onChange={setWeightKg}
+                  />
                 </div>
 
                 <div className="grid grid-cols-2 gap-3.5">
@@ -543,26 +543,26 @@ export default function OnboardingPage() {
                   })}
                 </div>
 
-                <div className="grid grid-cols-2 gap-3.5">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">น้ำหนักเป้าหมาย (กก.)</label>
-                    <input
-                      type="number"
-                      step="0.1"
-                      value={targetWeightKg}
-                      onChange={(e) => setTargetWeightKg(e.target.value)}
-                      className="w-full px-4 py-3 rounded-2xl bg-white border border-slate-200 focus:border-emerald-500 outline-none text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">ระยะเวลาที่ตั้งใจ (สัปดาห์)</label>
-                    <input
-                      type="number"
-                      value={targetTimelineWeeks}
-                      onChange={(e) => setTargetTimelineWeeks(e.target.value)}
-                      className="w-full px-4 py-3 rounded-2xl bg-white border border-slate-200 focus:border-emerald-500 outline-none text-sm"
-                    />
-                  </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <PastelNumberPicker
+                    label="น้ำหนักเป้าหมาย"
+                    unit="กก."
+                    min={35}
+                    max={160}
+                    step={0.5}
+                    value={targetWeightKg}
+                    onChange={setTargetWeightKg}
+                  />
+                  <PastelNumberPicker
+                    label="ระยะเวลาที่ตั้งใจ"
+                    unit="สัปดาห์"
+                    min={4}
+                    max={52}
+                    step={1}
+                    value={targetTimelineWeeks}
+                    onChange={setTargetTimelineWeeks}
+                    presets={[4, 8, 12, 24]}
+                  />
                 </div>
 
                 <PastelSelect

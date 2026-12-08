@@ -15,6 +15,7 @@ import {
 import AppShell from '@/components/AppShell';
 import PastelInput from '@/components/PastelInput';
 import PastelSelect from '@/components/PastelSelect';
+import PastelNumberPicker from '@/components/PastelNumberPicker';
 import Toast from '@/components/Toast';
 import { useAuth } from '@/context/AuthContext';
 import { ActivityLevel, Gender, HealthGoal, UserProfile } from '@/types/health';
@@ -143,26 +144,25 @@ export default function SettingsPage() {
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">ส่วนสูง (ซม.)</label>
-              <input
-                type="number"
-                value={form.heightCm}
-                onChange={(e) => setForm({ ...form, heightCm: Number(e.target.value) })}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-sm outline-none focus:border-emerald-500"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">น้ำหนัก (กก.)</label>
-              <input
-                type="number"
-                step="0.1"
-                value={form.weightKg}
-                onChange={(e) => setForm({ ...form, weightKg: Number(e.target.value) })}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-sm outline-none focus:border-emerald-500"
-              />
-            </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <PastelNumberPicker
+              label="ส่วนสูง"
+              unit="ซม."
+              min={130}
+              max={210}
+              step={1}
+              value={form.heightCm}
+              onChange={(v) => setForm({ ...form, heightCm: Number(v) })}
+            />
+            <PastelNumberPicker
+              label="น้ำหนัก"
+              unit="กก."
+              min={35}
+              max={160}
+              step={0.5}
+              value={form.weightKg}
+              onChange={(v) => setForm({ ...form, weightKg: Number(v) })}
+            />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -210,25 +210,25 @@ export default function SettingsPage() {
             </button>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Max แคลอรี่ต่อวัน (kcal)</label>
-              <input
-                type="number"
-                value={form.dailyCalorieTarget}
-                onChange={(e) => setForm({ ...form, dailyCalorieTarget: Number(e.target.value) })}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-sm font-bold outline-none focus:border-emerald-500"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">เป้าน้ำดื่ม (มล./วัน)</label>
-              <input
-                type="number"
-                value={form.dailyWaterTargetMl}
-                onChange={(e) => setForm({ ...form, dailyWaterTargetMl: Number(e.target.value) })}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-sm font-bold outline-none focus:border-emerald-500"
-              />
-            </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <PastelNumberPicker
+              label="Max แคลอรี่ต่อวัน"
+              unit="kcal"
+              min={1200}
+              max={4000}
+              step={50}
+              value={form.dailyCalorieTarget}
+              onChange={(v) => setForm({ ...form, dailyCalorieTarget: Number(v) })}
+            />
+            <PastelNumberPicker
+              label="เป้าน้ำดื่มต่อวัน"
+              unit="มล."
+              min={1000}
+              max={4500}
+              step={250}
+              value={form.dailyWaterTargetMl}
+              onChange={(v) => setForm({ ...form, dailyWaterTargetMl: Number(v) })}
+            />
           </div>
 
           <motion.button

@@ -26,6 +26,7 @@ import FastingTimerCard from '@/components/FastingTimerCard';
 import PastelDatePicker from '@/components/PastelDatePicker';
 import PastelInput from '@/components/PastelInput';
 import PastelSelect from '@/components/PastelSelect';
+import PastelNumberPicker from '@/components/PastelNumberPicker';
 import Toast from '@/components/Toast';
 import { useAuth } from '@/context/AuthContext';
 import { getDailyLog, getFoodLibrary, saveDailyLog, upsertFoodLibraryItem } from '@/lib/storage';
@@ -972,40 +973,49 @@ function DailyLogContent() {
                       value={exName}
                       onChange={setExName}
                     />
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <PastelSelect
                         label="ประเภทการออกกำลังกาย"
                         value={exCategory}
                         onChange={setExCategory}
                         options={WORKOUT_CATEGORIES.map((c) => ({ value: c, label: c }))}
                       />
-                      <PastelInput
-                        label="จำนวนท่า (กี่ท่า)"
-                        type="number"
-                        placeholder="เช่น 5"
+                      <PastelNumberPicker
+                        label="จำนวนท่า"
+                        unit="ท่า"
+                        min={1}
+                        max={20}
+                        step={1}
+                        showSlider={false}
                         value={exCount}
                         onChange={setExCount}
                       />
                     </div>
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <PastelInput
                         label="จำนวนเซ็ต / รายละเอียด"
                         placeholder="เช่น 3 เซ็ต x 12 ครั้ง"
                         value={exSets}
                         onChange={setExSets}
                       />
-                      <PastelInput
-                        label="ระยะเวลา (นาที)"
-                        type="number"
-                        placeholder="เช่น 30"
+                      <PastelNumberPicker
+                        label="ระยะเวลา"
+                        unit="นาที"
+                        min={5}
+                        max={180}
+                        step={5}
+                        showSlider={false}
                         value={exDuration}
                         onChange={setExDuration}
+                        presets={[15, 30, 45, 60]}
                       />
                     </div>
-                    <PastelInput
-                      label="แคลอรี่ที่เผาผลาญโดยประมาณ (kcal)"
-                      type="number"
-                      placeholder="เช่น 220"
+                    <PastelNumberPicker
+                      label="แคลอรี่ที่เผาผลาญโดยประมาณ"
+                      unit="kcal"
+                      min={20}
+                      max={1200}
+                      step={20}
                       value={exCalories}
                       onChange={setExCalories}
                     />
