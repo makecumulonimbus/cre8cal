@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { DailyAISummary, DailyLog, UserProfile } from '@/types/health';
 import { generateGeminiJson, getGeminiApiKey } from '@/lib/gemini';
 
+export const maxDuration = 30;
+
 function buildRuleBasedSummary(log: DailyLog, profile: UserProfile): DailyAISummary {
   const calIn = log.meals.reduce((s, m) => s + (Number(m.calories) || 0), 0);
   const calBurned = log.exercises.reduce((s, e) => s + (Number(e.caloriesBurned) || 0), 0);

@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { generateGeminiJson, getGeminiApiKey } from '@/lib/gemini';
 
+export const maxDuration = 30;
+
 export interface MealSuggestion {
   name: string;
   portion: string;

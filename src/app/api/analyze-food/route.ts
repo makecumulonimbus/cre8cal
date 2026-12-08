@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { FoodAnalysisResult, FoodItemCategory } from '@/types/health';
 import { generateGeminiJson, getGeminiApiKey } from '@/lib/gemini';
 
+export const maxDuration = 30;
+
 const MOCK_FOOD_SAMPLES: Omit<FoodAnalysisResult, 'isMock'>[] = [
   {
     name: 'ข้าวกะเพราไก่ไข่ดาว',
