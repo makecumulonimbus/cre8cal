@@ -225,7 +225,7 @@ export default function CalendarHomePage() {
 
           <div className="grid grid-cols-7 gap-1 sm:gap-2">
             {cells.map((dateStr, idx) => {
-              if (!dateStr) return <div key={`e-${idx}`} className="aspect-square" />;
+              if (!dateStr) return <div key={`e-${idx}`} className="h-12 sm:h-[72px]" />;
 
               const dayNum = Number(dateStr.split('-')[2]);
               const log = logsByDate[dateStr];
@@ -239,10 +239,10 @@ export default function CalendarHomePage() {
               return (
                 <motion.button
                   key={dateStr}
-                  whileHover={{ scale: 1.05 }}
+                  whileHover={{ scale: 1.04 }}
                   whileTap={{ scale: 0.94 }}
                   onClick={() => setSelectedDate(dateStr)}
-                  className={`aspect-square min-h-[54px] sm:min-h-[72px] p-1.5 sm:p-2 rounded-2xl flex flex-col justify-between items-center transition-all cursor-pointer border ${
+                  className={`w-full min-w-0 h-12 sm:h-[72px] p-1 sm:p-2 rounded-xl sm:rounded-2xl flex flex-col justify-between items-center transition-all cursor-pointer border overflow-hidden ${
                     isSelected
                       ? 'bg-[#E5F0FF] border-[#4B7BF5] ring-2 ring-[#4B7BF5]/25 shadow-sm'
                       : isToday
