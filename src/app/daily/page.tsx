@@ -2,7 +2,7 @@
 
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { AnimatePresence, motion } from 'framer-motion';
+import { motion } from 'framer-motion';
 import {
   Camera,
   Sparkles,
@@ -21,13 +21,15 @@ import {
   Loader2,
   Star,
   ScanBarcode,
+  SlidersHorizontal,
 } from 'lucide-react';
 import AppShell from '@/components/AppShell';
 import FastingTimerCard from '@/components/FastingTimerCard';
 import PastelDatePicker from '@/components/PastelDatePicker';
 import PastelInput from '@/components/PastelInput';
-import PastelSelect from '@/components/PastelSelect';
+import PastelModal, { scrollToInvalidField } from '@/components/PastelModal';
 import PastelNumberPicker from '@/components/PastelNumberPicker';
+import PastelSelect from '@/components/PastelSelect';
 import Toast from '@/components/Toast';
 import { useAuth } from '@/context/AuthContext';
 import { getDailyLog, getFoodLibrary, saveDailyLog, upsertFoodLibraryItem } from '@/lib/storage';
@@ -133,6 +135,8 @@ const QUICK_WORKOUT_PRESETS = [
   { name: 'โยคะ / ยืดเหยียด', category: 'โยคะ / พิลาทิส', exercisesCount: 10, setsOrDuration: '30 นาที', durationMinutes: 30, caloriesBurned: 120 },
 ];
 
+type ActiveModal = 'meal' | 'exercise' | 'wellness' | null;
+
 function DailyLogContent() {
   const { user } = useAuth();
   const router = useRouter();
@@ -141,11 +145,12 @@ function DailyLogContent() {
   const [todayStr, setTodayStr] = useState('2026-01-01');
   const [date, setDate] = useState(() => searchParams.get('date') || '2026-01-01');
   const [log, setLog] = useState<DailyLog>(() => createEmptyDailyLog('2026-01-01'));
-  const [tab, setTab] = useState(0);
+  const [activeModal, setActiveModal] = useState<ActiveModal>(null);
   const [toast, setToast] = useState<{ msg: string | null; type: 'success' | 'error' | 'info' }>({
     msg: null,
     type: 'success',
   });
+  const aiSummarySectionRef = useRef<HTMLDivElement>(null);
 
   // Meal + Photo AI
   const [mealName, setMealName] = useState('');
@@ -162,6 +167,7 @@ function DailyLogContent() {
   const [photoHash, setPhotoHash] = useState<string | null>(null);
   const [aiFoodTip, setAiFoodTip] = useState<string | null>(null);
   const [analyzingPhoto, setAnalyzingPhoto] = useState(false);
+  const [mealErrors, setMealErrors] = useState<{ name?: string; calories?: string }>({});
 
   // Personal Food Library from Firestore (DB cache + autocomplete)
   const [foodLibrary, setFoodLibrary] = useState<SavedFoodItem[]>([]);
@@ -189,6 +195,7 @@ function DailyLogContent() {
   const [exDuration, setExDuration] = useState('30');
   const [exCalories, setExCalories] = useState('220');
   const [exNotes, setExNotes] = useState('');
+  const [exErrors, setExErrors] = useState<{ name?: string }>({});
 
   // Auto-estimate calories burned using MET formula whenever category, intensity, or duration changes
   const estimateWorkoutCalories = useCallback(
@@ -211,6 +218,7 @@ function DailyLogContent() {
       if (next.length > 0) {
         setExName(next.join(', '));
         setExCount(String(next.length));
+        setExErrors({});
       } else {
         setExName('');
       }
@@ -227,9 +235,16 @@ function DailyLogContent() {
     const paramDate = searchParams.get('date');
     setDate(paramDate || tStr);
     const paramTab = searchParams.get('tab');
-    if (paramTab !== null) {
-      const idx = Number(paramTab);
-      if (idx >= 0 && idx <= 3) setTab(idx);
+    if (paramTab === '0') {
+      setActiveModal('meal');
+    } else if (paramTab === '1') {
+      setActiveModal('exercise');
+    } else if (paramTab === '2') {
+      setActiveModal('wellness');
+    } else if (paramTab === '3') {
+      setTimeout(() => {
+        aiSummarySectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 250);
     }
   }, [searchParams]);
 
@@ -290,6 +305,7 @@ function DailyLogContent() {
     setMealSugar(item.sugarG !== undefined ? String(item.sugarG) : '');
     setMealSodium(item.sodiumMg !== undefined ? String(item.sodiumMg) : '');
     setMealPortion(item.portion || '');
+    setMealErrors({});
     if (item.mealType) setMealType(item.mealType);
     if (item.imagePreview) setPhotoPreview(item.imagePreview);
     setPhotoHash(item.imageHash || null);
@@ -328,7 +344,6 @@ function DailyLogContent() {
       const { dataUrl, base64, mimeType } = await compressImageFile(file, 720, 0.78);
       setPhotoPreview(dataUrl);
 
-      // 1. Check DB cache by image SHA-256 hash or exact hint name BEFORE calling Gemini AI
       const imgHash = await computeImageHash(base64);
       setPhotoHash(imgHash);
 
@@ -346,7 +361,6 @@ function DailyLogContent() {
         return;
       }
 
-      // 2. Not in DB yet -> call Gemini Vision API
       const res = await fetch('/api/analyze-food', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -362,6 +376,7 @@ function DailyLogContent() {
       setMealSugar(data.sugarG !== undefined ? String(data.sugarG) : '');
       setMealSodium(data.sodiumMg !== undefined ? String(data.sodiumMg) : '');
       setMealPortion(data.portion || '');
+      setMealErrors({});
       setAiFoodTip(
         `${data.healthTip}${data.isMock ? ' (โหมดจำลอง — ใส่ GEMINI_API_KEY ใน .env.local เพื่อวิเคราะห์รูปจริง)' : ''}`
       );
@@ -376,10 +391,22 @@ function DailyLogContent() {
 
   const handleAddMeal = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!mealName.trim() || !mealCalories) {
-      setToast({ msg: 'กรุณาระบุชื่ออาหารและแคลอรี่', type: 'error' });
+    const nextErrors: { name?: string; calories?: string } = {};
+    if (!mealName.trim()) {
+      nextErrors.name = 'กรุณาระบุชื่อเมนูอาหาร';
+    }
+    if (mealCalories.trim() === '' || Number(mealCalories) < 0 || Number.isNaN(Number(mealCalories))) {
+      nextErrors.calories = 'กรุณาระบุแคลอรี่ (kcal)';
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setMealErrors(nextErrors);
+      const firstId = nextErrors.name ? 'daily-meal-name' : 'daily-meal-calories';
+      scrollToInvalidField(firstId);
+      setToast({ msg: 'กรุณากรอกข้อมูลในช่องสีแดงให้ครบก่อนบันทึกครับ', type: 'error' });
       return;
     }
+
     const newMeal: MealEntry = {
       id: generateId(),
       name: mealName.trim(),
@@ -397,7 +424,6 @@ function DailyLogContent() {
     };
     await persistLog({ ...log, meals: [...log.meals, newMeal] }, `บันทึก "${newMeal.name}" (${newMeal.calories} kcal) แล้ว!`);
 
-    // Also save/update in Firestore Personal Food Library so future duplicate meals read from DB
     if (user) {
       upsertFoodLibraryItem(user.uid, {
         name: newMeal.name,
@@ -414,9 +440,7 @@ function DailyLogContent() {
         aiAnalyzed: newMeal.aiAnalyzed,
       })
         .then(() => getFoodLibrary(user.uid).then(setFoodLibrary))
-        .catch(() => {
-          // non-blocking cache update
-        });
+        .catch(() => {});
     }
 
     setMealName('');
@@ -431,7 +455,9 @@ function DailyLogContent() {
     setPhotoPreview(null);
     setPhotoHash(null);
     setAiFoodTip(null);
+    setMealErrors({});
     setShowSuggestions(false);
+    setActiveModal(null);
   };
 
   const handleQuickAddFood = async (preset: (typeof QUICK_FOOD_PRESETS)[number]) => {
@@ -470,7 +496,9 @@ function DailyLogContent() {
   const handleAddExercise = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!exName.trim()) {
-      setToast({ msg: 'กรุณาระบุชื่อการออกกำลังกาย', type: 'error' });
+      setExErrors({ name: 'กรุณาแตะเลือกท่าที่เล่น หรือพิมพ์ชื่อการออกกำลังกาย' });
+      scrollToInvalidField('daily-ex-name');
+      setToast({ msg: 'กรุณาระบุชื่อการออกกำลังกายในช่องสีแดงครับ', type: 'error' });
       return;
     }
     const newEx: ExerciseEntry = {
@@ -491,6 +519,8 @@ function DailyLogContent() {
     setExName('');
     setSelectedMoves([]);
     setExNotes('');
+    setExErrors({});
+    setActiveModal(null);
   };
 
   const handleQuickAddWorkout = async (preset: (typeof QUICK_WORKOUT_PRESETS)[number]) => {
@@ -520,6 +550,9 @@ function DailyLogContent() {
         { ...log, aiSummary: summary },
         'AI สรุปสุขภาพประจำวันเรียบร้อย! ขึ้นเช็กถูก ✓ บนปฏิทินแล้ว'
       );
+      setTimeout(() => {
+        aiSummarySectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 150);
     } catch {
       setToast({ msg: 'เกิดข้อผิดพลาดในการสร้างสรุปรายวัน', type: 'error' });
     } finally {
@@ -535,17 +568,10 @@ function DailyLogContent() {
   const isOver = calIn > calTarget;
   const complete = isDayComplete(log);
 
-  const TABS = [
-    { label: `อาหาร (${log.meals.length})`, icon: Utensils },
-    { label: `ออกกำลังกาย (${log.exercises.length})`, icon: Dumbbell },
-    { label: 'น้ำดื่ม & IF', icon: Droplets },
-    { label: log.aiSummary ? 'AI สรุปแล้ว ✓' : 'AI สรุปรายวัน', icon: Sparkles },
-  ];
-
   return (
     <AppShell>
       {/* Top Date Switcher */}
-      <div className="glass-card rounded-3xl p-4 sm:p-5 mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="glass-card rounded-3xl p-4 sm:p-5 mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <button
             onClick={() => shiftDate(-1)}
@@ -590,9 +616,9 @@ function DailyLogContent() {
         </div>
       </div>
 
-      {/* Live Calorie Status Card */}
+      {/* Live Calorie & Sugar Status Card */}
       <div
-        className={`glass-card rounded-3xl p-5 mb-5 border-2 ${
+        className={`glass-card rounded-3xl p-5 mb-4 border-2 ${
           isOver ? 'border-rose-300/80' : 'border-emerald-200/80'
         }`}
       >
@@ -664,623 +690,337 @@ function DailyLogContent() {
         </div>
       </div>
 
-      {/* Animated Pill Tabs */}
-      <div className="glass-card rounded-3xl p-4 sm:p-6">
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1.5 rounded-2xl bg-slate-100/90 mb-6">
-          {TABS.map((t, idx) => {
-            const Icon = t.icon;
-            const active = tab === idx;
-            return (
+      {/* Quick Action Bar — Open Focused Modals without Tab Hunting */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 mb-5">
+        <motion.button
+          whileHover={{ y: -2 }}
+          whileTap={{ scale: 0.97 }}
+          type="button"
+          onClick={() => {
+            setMealErrors({});
+            setActiveModal('meal');
+          }}
+          className="p-3.5 rounded-2xl bg-gradient-to-r from-[#4B7BF5] to-[#6FA0FF] text-white shadow-md shadow-[#4B7BF5]/20 flex items-center gap-3 text-left cursor-pointer"
+        >
+          <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+            <Utensils className="w-5 h-5" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-xs sm:text-sm font-bold leading-tight truncate">+ เพิ่มมื้ออาหาร</p>
+            <p className="text-[10px] text-white/85 truncate">ถ่ายรูป AI / กรอกเอง</p>
+          </div>
+        </motion.button>
+
+        <motion.button
+          whileHover={{ y: -2 }}
+          whileTap={{ scale: 0.97 }}
+          type="button"
+          onClick={() => {
+            setExErrors({});
+            setActiveModal('exercise');
+          }}
+          className="p-3.5 rounded-2xl bg-[#FFF6E6] hover:bg-[#FFEFD1] border border-[#F8DFB1] text-slate-900 flex items-center gap-3 text-left cursor-pointer transition-colors"
+        >
+          <div className="w-10 h-10 rounded-xl bg-[#FDE4B4] text-[#B86A14] flex items-center justify-center shrink-0">
+            <Dumbbell className="w-5 h-5" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-xs sm:text-sm font-bold leading-tight truncate">+ ออกกำลังกาย</p>
+            <p className="text-[10px] text-slate-500 truncate">เลือกท่า / คำนวณ MET</p>
+          </div>
+        </motion.button>
+
+        <motion.button
+          whileHover={{ y: -2 }}
+          whileTap={{ scale: 0.97 }}
+          type="button"
+          onClick={() => setActiveModal('wellness')}
+          className="p-3.5 rounded-2xl bg-[#ECFAFF] hover:bg-[#DCF4FF] border border-[#C7ECFF] text-slate-900 flex items-center gap-3 text-left cursor-pointer transition-colors"
+        >
+          <div className="w-10 h-10 rounded-xl bg-[#CFEFFF] text-[#0B77B5] flex items-center justify-center shrink-0">
+            <Droplets className="w-5 h-5" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-xs sm:text-sm font-bold leading-tight truncate">+ น้ำดื่ม &amp; IF / นอน</p>
+            <p className="text-[10px] text-slate-500 truncate">
+              {log.waterMl.toLocaleString()} มล. {log.sleepHours ? `• นอน ${log.sleepHours} ชม.` : ''}
+            </p>
+          </div>
+        </motion.button>
+
+        <motion.button
+          whileHover={{ y: -2 }}
+          whileTap={{ scale: 0.97 }}
+          type="button"
+          disabled={generatingSummary}
+          onClick={handleGenerateSummary}
+          className="p-3.5 rounded-2xl bg-[#F3EEFF] hover:bg-[#EAE0FF] border border-[#DDD0FF] text-slate-900 flex items-center gap-3 text-left cursor-pointer transition-colors disabled:opacity-60"
+        >
+          <div className="w-10 h-10 rounded-xl bg-[#E1D4FF] text-[#6D47D8] flex items-center justify-center shrink-0">
+            {generatingSummary ? <Loader2 className="w-5 h-5 animate-spin" /> : <Sparkles className="w-5 h-5" />}
+          </div>
+          <div className="min-w-0">
+            <p className="text-xs sm:text-sm font-bold leading-tight truncate">
+              {generatingSummary ? 'AI กำลังสรุป...' : log.aiSummary ? 'AI สรุปแล้ว ✓' : '✨ AI สรุปวันนี้'}
+            </p>
+            <p className="text-[10px] text-slate-500 truncate">รับคะแนน &amp; เช็กถูก</p>
+          </div>
+        </motion.button>
+      </div>
+
+      {/* Main Content Grid — All Today's Records at a Glance */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 mb-5">
+        {/* Meals Card */}
+        <section className="lg:col-span-7 glass-card rounded-[28px] p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Utensils className="w-5 h-5 text-[#4B7BF5]" />
+              <h2 className="text-base font-bold text-slate-900">
+                รายการอาหารวันนี้ ({log.meals.length} มื้อ)
+              </h2>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
               <button
-                key={t.label}
-                onClick={() => setTab(idx)}
-                className={`relative py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
-                  active ? 'text-emerald-950' : 'text-slate-500 hover:text-slate-800'
-                }`}
+                type="button"
+                onClick={() => router.push('/foods')}
+                className="px-2.5 py-1.5 rounded-xl bg-[#EEF4FF] hover:bg-[#DCEAFF] text-[#3563E9] text-xs font-bold flex items-center gap-1 cursor-pointer"
               >
-                {active && (
-                  <motion.div
-                    layoutId="dailyTabPill"
-                    transition={{ type: 'spring', stiffness: 420, damping: 30 }}
-                    className="absolute inset-0 bg-white rounded-xl shadow-sm"
-                  />
-                )}
-                <Icon className={`w-4 h-4 relative z-10 ${active ? 'text-emerald-600' : ''}`} />
-                <span className="relative z-10 truncate">{t.label}</span>
+                <ScanBarcode className="w-3.5 h-3.5" /> สแกนฉลาก
               </button>
-            );
-          })}
-        </div>
+              <button
+                type="button"
+                onClick={handleCopyYesterdayMeals}
+                className="px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 hover:border-emerald-400 text-slate-700 text-xs font-semibold flex items-center gap-1 cursor-pointer"
+              >
+                <Copy className="w-3.5 h-3.5 text-emerald-600" /> เมื่อวาน
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMealErrors({});
+                  setActiveModal('meal');
+                }}
+                className="px-3 py-1.5 rounded-xl bg-[#4B7BF5] hover:bg-[#3B68E0] text-white text-xs font-bold flex items-center gap-1 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" /> เพิ่มอาหาร
+              </button>
+            </div>
+          </div>
 
-        <AnimatePresence mode="wait">
-          {/* ==================== TAB 0: FOOD & PHOTO AI ==================== */}
-          {tab === 0 && (
-            <motion.div
-              key="t0"
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              className="grid grid-cols-1 lg:grid-cols-12 gap-6"
-            >
-              {/* Left: AI Scanner & Form */}
-              <div className="lg:col-span-6 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-base font-bold text-slate-900">
-                    📸 สแกนรูปอาหารด้วย AI หรือกรอกเอง
-                  </h3>
-                  <button
-                    type="button"
-                    onClick={() => router.push('/foods')}
-                    className="px-3 py-1.5 rounded-full bg-[#EEF4FF] hover:bg-[#DCEAFF] text-[#3563E9] text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
-                  >
-                    <ScanBarcode className="w-3.5 h-3.5" />
-                    สแกนฉลาก / คลังอาหาร
-                  </button>
-                </div>
-
-                {/* AI Camera Scanner Card */}
-                <div className="relative rounded-3xl overflow-hidden border-2 border-dashed border-emerald-400/80 bg-gradient-to-br from-emerald-50/80 to-teal-50/50 p-4">
-                  <div className="relative rounded-2xl overflow-hidden mb-3 aspect-[16/9] bg-slate-900">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={photoPreview || '/images/hero-wellness.jpg'}
-                      alt="Food preview"
-                      className={`w-full h-full object-cover transition-all ${
-                        analyzingPhoto ? 'opacity-60 scale-105' : photoPreview ? 'opacity-100' : 'opacity-85'
-                      }`}
-                    />
-                    {analyzingPhoto && (
-                      <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/40 backdrop-blur-xs text-white">
-                        <div className="animate-scan-line absolute inset-x-0 h-1 bg-gradient-to-r from-transparent via-emerald-400 to-transparent shadow-[0_0_20px_#34d399]" />
-                        <Loader2 className="w-8 h-8 animate-spin text-emerald-400 mb-2" />
-                        <span className="text-xs font-bold tracking-wide">AI กำลังสแกนและคำนวณแคลอรี่...</span>
-                      </div>
-                    )}
-                    {!photoPreview && !analyzingPhoto && (
-                      <div className="absolute bottom-2.5 left-2.5 px-3 py-1 rounded-full bg-slate-950/70 backdrop-blur-md text-white text-[11px] font-medium">
-                        ✨ ถ่ายรูปอาหารของคุณเพื่อให้ Gemini วิเคราะห์
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="mb-2.5">
-                    <PastelInput
-                      placeholder="คำใบ้เพิ่มเติมให้ AI (ไม่บังคับ) เช่น ไม่ใส่น้ำตาล, ข้าวครึ่งทัพพี"
-                      value={photoHint}
-                      onChange={setPhotoHint}
-                      className="bg-white text-xs"
-                    />
-                  </div>
-
-                  <label className="w-full py-3 rounded-full bg-gradient-to-r from-[#4B7BF5] to-[#6FA0FF] text-white font-semibold text-sm shadow-lg shadow-[#4B7BF5]/25 flex items-center justify-center gap-2 cursor-pointer hover:opacity-95 transition-opacity">
-                    <Camera className="w-4 h-4" />
-                    {analyzingPhoto ? 'กำลังวิเคราะห์...' : 'ถ่ายรูป / เลือกรูปอาหารให้ AI คำนวณ'}
-                    <input
-                      type="file"
-                      accept="image/*"
-                      capture="environment"
-                      hidden
-                      disabled={analyzingPhoto}
-                      onChange={handlePhotoUpload}
-                    />
-                  </label>
-                </div>
-
-                {aiFoodTip && (
-                  <div className="p-3.5 rounded-2xl bg-teal-50 border border-teal-200 text-teal-900 text-xs flex items-start gap-2">
-                    <Sparkles className="w-4 h-4 text-teal-600 shrink-0 mt-0.5" />
-                    <div>
-                      <strong>คำแนะนำจาก AI:</strong> {aiFoodTip}
-                    </div>
-                  </div>
-                )}
-
-                <form onSubmit={handleAddMeal} className="space-y-3.5">
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <div ref={foodComboRef} className="sm:col-span-2 relative">
-                      <PastelInput
-                        label="ชื่อเมนูอาหาร *"
-                        required
-                        placeholder="เช่น ข้าวอกไก่ย่าง (แตะเพื่อเลือกจาก DB)"
-                        value={mealName}
-                        onFocus={() => setShowSuggestions(true)}
-                        onChange={(v) => {
-                          setMealName(v);
-                          setShowSuggestions(true);
-                        }}
-                      />
-                      {showSuggestions && matchingLibraryFoods.length > 0 && (
-                        <div className="absolute left-0 right-0 mt-1.5 z-40 rounded-2xl bg-white/95 backdrop-blur-xl border border-[#DCEAFF] shadow-xl overflow-hidden max-h-64 overflow-y-auto overscroll-contain touch-pan-y">
-                          <div className="sticky top-0 z-10 px-3 py-1.5 bg-[#EEF4FF] text-[10px] font-bold text-[#3563E9] flex items-center justify-between">
-                            <span>⚡ เลือกเมนูเพื่อเติมแคลอรี่อัตโนมัติ</span>
-                            <button
-                              type="button"
-                              onClick={() => setShowSuggestions(false)}
-                              className="text-slate-400 hover:text-slate-600 cursor-pointer"
-                            >
-                              ปิด
-                            </button>
-                          </div>
-                          {matchingLibraryFoods.map((item) => (
-                            <button
-                              key={item.id}
-                              type="button"
-                              onClick={() => applySavedFoodToForm(item)}
-                              className="w-full text-left px-3.5 py-2.5 hover:bg-[#F6F9FF] active:bg-[#EEF4FF] border-t border-[#F1F5FD] flex items-center justify-between gap-2 cursor-pointer"
-                            >
-                              <div className="min-w-0">
-                                <div className="flex items-center gap-1.5">
-                                  <p className="text-xs font-bold text-slate-800 truncate">{item.name}</p>
-                                  <span
-                                    className={`px-1.5 py-0.5 rounded text-[9px] font-bold shrink-0 ${
-                                      item.source === 'db'
-                                        ? 'bg-[#E1F7EC] text-[#0F825C]'
-                                        : 'bg-[#EEF4FF] text-[#3B68D8]'
-                                    }`}
-                                  >
-                                    {item.source === 'db' ? `DB • ${item.useCount}x` : 'แนะนำ'}
-                                  </span>
-                                </div>
-                                <p className="text-[10px] text-slate-400">
-                                  P {item.proteinG}g / C {item.carbsG}g / F {item.fatG}g
-                                </p>
-                              </div>
-                              <span className="text-xs font-bold text-[#4B7BF5] shrink-0">
-                                {item.calories} kcal
-                              </span>
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                    <PastelSelect
-                      label="มื้ออาหาร"
-                      value={mealType}
-                      onChange={(v) => setMealType(v as MealType)}
-                      options={Object.entries(MEAL_TYPE_LABELS).map(([k, v]) => ({
-                        value: k,
-                        label: v,
-                      }))}
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <PastelInput
-                      label="แคลอรี่ (kcal) *"
-                      type="number"
-                      required
-                      placeholder="เช่น 450"
-                      value={mealCalories}
-                      onChange={setMealCalories}
-                    />
-                    <PastelInput
-                      label="ปริมาณ"
-                      placeholder="เช่น 1 จาน / 1 ชาม"
-                      value={mealPortion}
-                      onChange={setMealPortion}
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-2.5">
-                    <PastelInput
-                      label="โปรตีน (ก.)"
-                      type="number"
-                      placeholder="0"
-                      value={mealProtein}
-                      onChange={setMealProtein}
-                      className="text-xs"
-                    />
-                    <PastelInput
-                      label="คาร์บ (ก.)"
-                      type="number"
-                      placeholder="0"
-                      value={mealCarbs}
-                      onChange={setMealCarbs}
-                      className="text-xs"
-                    />
-                    <PastelInput
-                      label="ไขมัน (ก.)"
-                      type="number"
-                      placeholder="0"
-                      value={mealFat}
-                      onChange={setMealFat}
-                      className="text-xs"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <PastelInput
-                      label="น้ำตาล (ก.)"
-                      type="number"
-                      placeholder="0 (แนะนำ ≤ 24 ก./วัน)"
-                      value={mealSugar}
-                      onChange={setMealSugar}
-                      className="text-xs"
-                    />
-                    <PastelInput
-                      label="โซเดียม (มก.)"
-                      type="number"
-                      placeholder="0 (ไม่บังคับ)"
-                      value={mealSodium}
-                      onChange={setMealSodium}
-                      className="text-xs"
-                    />
-                  </div>
-
+          {/* Personal DB 1-Click Chips */}
+          {foodLibrary.length > 0 && (
+            <div className="p-3 rounded-2xl bg-[#F1F6FF] border border-[#DCEAFF]">
+              <p className="text-[11px] font-bold text-[#3563E9] flex items-center gap-1 mb-2">
+                <Sparkles className="w-3.5 h-3.5 text-[#4B7BF5]" /> เมนูจากคลัง DB ของคุณ (แตะเพื่อเพิ่มทันที):
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {foodLibrary.slice(0, 6).map((item) => (
                   <motion.button
-                    whileHover={{ scale: 1.01 }}
-                    whileTap={{ scale: 0.98 }}
-                    type="submit"
-                    className="w-full py-3 rounded-full bg-gradient-to-r from-[#4B7BF5] to-[#6FA0FF] text-white font-semibold text-sm flex items-center justify-center gap-1.5 shadow-lg shadow-[#4B7BF5]/25 cursor-pointer"
-                  >
-                    <Plus className="w-4 h-4" /> บันทึกมื้ออาหารนี้
-                  </motion.button>
-                </form>
-              </div>
-
-              {/* Right: Quick-Add & Saved Meals */}
-              <div className="lg:col-span-6 space-y-4">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-base font-bold text-slate-900">
-                    รายการอาหารวันนี้ ({log.meals.length} มื้อ)
-                  </h3>
-                  <button
-                    onClick={handleCopyYesterdayMeals}
-                    className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:border-emerald-400 text-slate-700 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Copy className="w-3.5 h-3.5 text-emerald-600" />
-                    คัดลอกมื้อเมื่อวาน
-                  </button>
-                </div>
-
-                {/* Personal Food Library from Firestore (Most Frequent Dishes) */}
-                {foodLibrary.length > 0 && (
-                  <div className="p-3.5 rounded-2xl bg-[#F1F6FF] border border-[#DCEAFF]">
-                    <p className="text-[11px] font-bold text-[#3563E9] flex items-center gap-1 mb-2">
-                      <Sparkles className="w-3.5 h-3.5 text-[#4B7BF5]" /> เมนูที่เคยบันทึกไว้ (ดึงจาก DB ของคุณใน 1 คลิก):
-                    </p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {foodLibrary.slice(0, 6).map((item) => (
-                        <motion.button
-                          key={item.id}
-                          whileHover={{ scale: 1.04 }}
-                          whileTap={{ scale: 0.95 }}
-                          onClick={async () => {
-                            const newMeal: MealEntry = {
-                              id: generateId(),
-                              name: item.name,
-                              mealType: item.mealType || mealType,
-                              calories: item.calories,
-                              proteinG: item.proteinG,
-                              carbsG: item.carbsG,
-                              fatG: item.fatG,
-                              sugarG: item.sugarG,
-                              sodiumMg: item.sodiumMg,
-                              fiberG: item.fiberG,
-                              portion: item.portion,
-                              imagePreview: item.imagePreview,
-                              aiAnalyzed: item.aiAnalyzed,
-                              createdAt: new Date().toISOString(),
-                            };
-                            await persistLog(
-                              { ...log, meals: [...log.meals, newMeal] },
-                              `เพิ่ม "${item.name}" (${item.calories} kcal) จากคลัง DB แล้ว! ⚡`
-                            );
-                            if (user) {
-                              upsertFoodLibraryItem(user.uid, {
-                                name: item.name,
-                                calories: item.calories,
-                                proteinG: item.proteinG,
-                                carbsG: item.carbsG,
-                                fatG: item.fatG,
-                                sugarG: item.sugarG,
-                                sodiumMg: item.sodiumMg,
-                                fiberG: item.fiberG,
-                                portion: item.portion,
-                                mealType: item.mealType,
-                                imagePreview: item.imagePreview,
-                                imageHash: item.imageHash,
-                                aiAnalyzed: item.aiAnalyzed,
-                              })
-                                .then(() => getFoodLibrary(user.uid).then(setFoodLibrary))
-                                .catch(() => {});
-                            }
-                          }}
-                          className="px-2.5 py-1.5 rounded-xl bg-white hover:bg-[#EEF4FF] border border-[#DCEAFF] text-xs font-medium text-slate-700 cursor-pointer transition-colors"
-                        >
-                          + {item.name} <span className="text-[#4B7BF5] font-bold">({item.calories})</span>
-                        </motion.button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* Quick-Add Presets */}
-                <div className="p-3.5 rounded-2xl bg-slate-50/90 border border-slate-200/70">
-                  <p className="text-[11px] font-bold text-slate-500 flex items-center gap-1 mb-2">
-                    <Zap className="w-3.5 h-3.5 text-amber-500" /> เพิ่มเมนูด่วนใน 1 คลิก:
-                  </p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {QUICK_FOOD_PRESETS.map((p) => (
-                      <motion.button
-                        key={p.name}
-                        whileHover={{ scale: 1.04 }}
-                        whileTap={{ scale: 0.95 }}
-                        onClick={() => handleQuickAddFood(p)}
-                        className="px-2.5 py-1.5 rounded-xl bg-white hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 text-xs font-medium text-slate-700 cursor-pointer transition-colors"
-                      >
-                        + {p.name} <span className="text-emerald-700 font-bold">({p.calories})</span>
-                      </motion.button>
-                    ))}
-                  </div>
-                </div>
-
-                {log.meals.length === 0 ? (
-                  <div className="p-6 rounded-2xl bg-white/60 border border-dashed border-slate-200 text-center text-xs text-slate-500">
-                    ยังไม่มีรายการอาหารในวันนี้ ลองถ่ายรูปอาหารหรือกดปุ่ม Quick Add ด้านบนได้เลยครับ
-                  </div>
-                ) : (
-                  <div className="space-y-2.5">
-                    {log.meals.map((meal) => (
-                      <motion.div
-                        key={meal.id}
-                        layout
-                        initial={{ opacity: 0, y: 8 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        className="p-3.5 rounded-2xl bg-white border border-slate-100 shadow-xs flex items-center gap-3"
-                      >
-                        {meal.imagePreview && (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={meal.imagePreview}
-                            alt={meal.name}
-                            className="w-14 h-14 rounded-xl object-cover shrink-0"
-                          />
-                        )}
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5 mb-0.5">
-                            <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[10px] font-bold">
-                              {MEAL_TYPE_LABELS[meal.mealType]}
-                            </span>
-                            {meal.aiAnalyzed && (
-                              <span className="px-2 py-0.5 rounded-md bg-teal-50 text-teal-700 text-[10px] font-bold flex items-center gap-0.5">
-                                <Sparkles className="w-2.5 h-2.5" /> AI
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-sm font-bold text-slate-900 truncate">{meal.name}</p>
-                          <p className="text-xs text-slate-500">
-                            <strong className="text-slate-800">{meal.calories.toLocaleString()} kcal</strong> • P{' '}
-                            {meal.proteinG}g / C {meal.carbsG}g / F {meal.fatG}g
-                            {meal.sugarG !== undefined && (
-                              <span
-                                className={`ml-1.5 font-semibold ${
-                                  meal.sugarG >= 10 ? 'text-[#C94160]' : 'text-[#6D47D8]'
-                                }`}
-                              >
-                                • น้ำตาล {meal.sugarG}g
-                              </span>
-                            )}
-                            {meal.sodiumMg !== undefined && meal.sodiumMg > 0 && (
-                              <span className="ml-1.5 text-[#B86A14]">• โซเดียม {meal.sodiumMg} มก.</span>
-                            )}
-                          </p>
-                        </div>
-                        <button
-                          onClick={() =>
-                            persistLog(
-                              { ...log, meals: log.meals.filter((m) => m.id !== meal.id) },
-                              'ลบรายการอาหารแล้ว'
-                            )
-                          }
-                          className="p-2 rounded-xl hover:bg-rose-50 text-slate-400 hover:text-rose-500 cursor-pointer"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </motion.div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </motion.div>
-          )}
-
-          {/* ==================== TAB 1: EXERCISE ==================== */}
-          {tab === 1 && (
-            <motion.div
-              key="t1"
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              className="grid grid-cols-1 lg:grid-cols-12 gap-6"
-            >
-              <div className="lg:col-span-6 space-y-4">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-base font-bold text-slate-900">🏋️ บันทึกการออกกำลังกาย</h3>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!log.restDayNote) {
-                        persistLog(
-                          { ...log, didExercise: false, restDayNote: 'วันพักผ่อน (Rest Day)' },
-                          'บันทึกเป็นวันพักผ่อนแล้ว'
-                        );
-                      } else {
-                        persistLog({ ...log, restDayNote: undefined });
+                    key={item.id}
+                    whileHover={{ scale: 1.03 }}
+                    whileTap={{ scale: 0.96 }}
+                    onClick={async () => {
+                      const newMeal: MealEntry = {
+                        id: generateId(),
+                        name: item.name,
+                        mealType: item.mealType || mealType,
+                        calories: item.calories,
+                        proteinG: item.proteinG,
+                        carbsG: item.carbsG,
+                        fatG: item.fatG,
+                        sugarG: item.sugarG,
+                        sodiumMg: item.sodiumMg,
+                        fiberG: item.fiberG,
+                        portion: item.portion,
+                        imagePreview: item.imagePreview,
+                        aiAnalyzed: item.aiAnalyzed,
+                        createdAt: new Date().toISOString(),
+                      };
+                      await persistLog(
+                        { ...log, meals: [...log.meals, newMeal] },
+                        `เพิ่ม "${item.name}" (${item.calories} kcal) จากคลัง DB แล้ว! ⚡`
+                      );
+                      if (user) {
+                        upsertFoodLibraryItem(user.uid, {
+                          name: item.name,
+                          calories: item.calories,
+                          proteinG: item.proteinG,
+                          carbsG: item.carbsG,
+                          fatG: item.fatG,
+                          sugarG: item.sugarG,
+                          sodiumMg: item.sodiumMg,
+                          fiberG: item.fiberG,
+                          portion: item.portion,
+                          mealType: item.mealType,
+                          imagePreview: item.imagePreview,
+                          imageHash: item.imageHash,
+                          aiAnalyzed: item.aiAnalyzed,
+                        })
+                          .then(() => getFoodLibrary(user.uid).then(setFoodLibrary))
+                          .catch(() => {});
                       }
                     }}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer transition-colors ${
-                      log.restDayNote
-                        ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                    }`}
+                    className="px-2.5 py-1.5 rounded-xl bg-white hover:bg-[#EEF4FF] border border-[#DCEAFF] text-xs font-medium text-slate-700 cursor-pointer transition-colors"
                   >
-                    {log.restDayNote ? '✓ วันพักผ่อน (กดเพื่อยกเลิก)' : 'ตั้งเป็นวันพักผ่อน'}
-                  </button>
-                </div>
-
-                {log.restDayNote ? (
-                  <div className="p-5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm">
-                    วันนี้บันทึกเป็น <strong>{log.restDayNote}</strong> แล้ว — การพักฟื้นกล้ามเนื้อก็สำคัญไม่แพ้การฝึกครับ!
-                  </div>
-                ) : (
-                  <form onSubmit={handleAddExercise} className="space-y-3.5">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <PastelSelect
-                        label="1. ประเภทการออกกำลังกาย"
-                        value={exCategory}
-                        onChange={(cat) => {
-                          setExCategory(cat);
-                          setSelectedMoves([]);
-                        }}
-                        options={WORKOUT_CATEGORIES.map((c) => ({ value: c, label: c }))}
-                      />
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-500 mb-1.5">
-                          ระดับความหนัก (ช่วยคำนวณแคล)
-                        </label>
-                        <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-[#EEF4FF]">
-                          {[
-                            { id: 'light', label: 'เบา' },
-                            { id: 'moderate', label: 'ปานกลาง' },
-                            { id: 'hard', label: 'หนัก' },
-                          ].map((lv) => (
-                            <button
-                              key={lv.id}
-                              type="button"
-                              onClick={() => setExIntensity(lv.id as 'light' | 'moderate' | 'hard')}
-                              className={`py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                                exIntensity === lv.id
-                                  ? 'bg-[#4B7BF5] text-white shadow-xs'
-                                  : 'text-slate-600 hover:bg-white/60'
-                              }`}
-                            >
-                              {lv.label}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* 1-Tap Selectable Exercise Moves */}
-                    <div className="p-3.5 rounded-2xl bg-[#F6F9FF] border border-[#DCEAFF]">
-                      <p className="text-[11px] font-bold text-[#3563E9] mb-2">
-                        2. แตะเลือกท่าที่เล่นได้ง่ายๆ (เลือกได้หลายท่า — นับจำนวนท่าให้อัตโนมัติ):
-                      </p>
-                      <div className="flex flex-wrap gap-1.5">
-                        {(EXERCISE_MOVES_BY_CATEGORY[exCategory] || []).map((move) => {
-                          const picked = selectedMoves.includes(move);
-                          return (
-                            <button
-                              key={move}
-                              type="button"
-                              onClick={() => toggleExerciseMove(move)}
-                              className={`px-2.5 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer border ${
-                                picked
-                                  ? 'bg-[#4B7BF5] text-white border-[#4B7BF5] shadow-2xs'
-                                  : 'bg-white text-slate-700 border-[#DCEAFF] hover:bg-[#EEF4FF]'
-                              }`}
-                            >
-                              {picked ? '✓ ' : '+ '}
-                              {move}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    <PastelInput
-                      label="ชื่อการออกกำลังกาย / ท่าที่เล่น *"
-                      required
-                      placeholder="แตะเลือกท่าด้านบน หรือพิมพ์เองได้เลย"
-                      value={exName}
-                      onChange={setExName}
-                    />
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <PastelNumberPicker
-                        label="จำนวนท่า"
-                        unit="ท่า"
-                        min={1}
-                        max={20}
-                        step={1}
-                        showSlider={false}
-                        value={exCount}
-                        onChange={setExCount}
-                      />
-                      <PastelInput
-                        label="จำนวนเซ็ต / รายละเอียด"
-                        placeholder="เช่น 3 เซ็ต x 12 ครั้ง"
-                        value={exSets}
-                        onChange={setExSets}
-                      />
-                    </div>
-
-                    <PastelNumberPicker
-                      label="ระยะเวลาที่ออกกำลังกาย"
-                      unit="นาที"
-                      min={5}
-                      max={180}
-                      step={5}
-                      showSlider={false}
-                      value={exDuration}
-                      onChange={setExDuration}
-                      presets={[15, 30, 45, 60]}
-                    />
-
-                    <div>
-                      <PastelNumberPicker
-                        label={`แคลอรี่เผาผลาญโดยประมาณ (คำนวณอัตโนมัติจาก นน. ${user?.weightKg || 65} กก.)`}
-                        unit="kcal"
-                        min={20}
-                        max={1200}
-                        step={20}
-                        value={exCalories}
-                        onChange={setExCalories}
-                      />
-                      <p className="text-[11px] text-[#4B7BF5] mt-1 px-1">
-                        ✨ ไม่ต้องใส่นาฬิกาก็รู้แคลอรี่ได้ ระบบคำนวณให้ตามสูตร MET (ปรับแก้เองได้ถ้ามีนาฬิกา)
-                      </p>
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-500 mb-1.5">
-                        โน้ตเพิ่มเติม (ไม่บังคับ)
-                      </label>
-                      <textarea
-                        rows={2}
-                        placeholder="เช่น เพิ่มน้ำหนักดัมเบลได้ 2 กก."
-                        value={exNotes}
-                        onChange={(e) => setExNotes(e.target.value)}
-                        className="w-full px-3.5 py-2.5 rounded-2xl bg-[#F6F9FF] border border-[#DCEAFF] focus:border-[#4B7BF5] focus:bg-white text-sm outline-none transition-all"
-                      />
-                    </div>
-                    <motion.button
-                      whileHover={{ scale: 1.01 }}
-                      whileTap={{ scale: 0.98 }}
-                      type="submit"
-                      className="w-full py-3.5 rounded-full bg-gradient-to-r from-[#4B7BF5] to-[#6FA0FF] text-white font-semibold text-sm flex items-center justify-center gap-1.5 shadow-lg shadow-[#4B7BF5]/25 cursor-pointer"
-                    >
-                      <Plus className="w-4 h-4" /> บันทึกการออกกำลังกาย
-                    </motion.button>
-                  </form>
-                )}
+                    + {item.name} <span className="text-[#4B7BF5] font-bold">({item.calories})</span>
+                  </motion.button>
+                ))}
               </div>
+            </div>
+          )}
 
-              <div className="lg:col-span-6 space-y-4">
-                <h3 className="text-base font-bold text-slate-900">
-                  กิจกรรมที่บันทึกแล้ว ({log.exercises.length})
-                </h3>
+          {/* Quick-Add Presets */}
+          <div className="p-3 rounded-2xl bg-slate-50/90 border border-slate-200/70">
+            <p className="text-[11px] font-bold text-slate-500 flex items-center gap-1 mb-2">
+              <Zap className="w-3.5 h-3.5 text-amber-500" /> เพิ่มเมนูด่วนใน 1 คลิก:
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {QUICK_FOOD_PRESETS.map((p) => (
+                <motion.button
+                  key={p.name}
+                  whileHover={{ scale: 1.03 }}
+                  whileTap={{ scale: 0.96 }}
+                  onClick={() => handleQuickAddFood(p)}
+                  className="px-2.5 py-1.5 rounded-xl bg-white hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 text-xs font-medium text-slate-700 cursor-pointer transition-colors"
+                >
+                  + {p.name} <span className="text-emerald-700 font-bold">({p.calories})</span>
+                </motion.button>
+              ))}
+            </div>
+          </div>
 
-                <div className="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200/70">
+          {/* Logged Meals List */}
+          {log.meals.length === 0 ? (
+            <div className="p-6 rounded-2xl bg-[#F6F9FF] border border-dashed border-[#D3E3FF] text-center space-y-2">
+              <p className="text-xs text-slate-500">
+                ยังไม่มีรายการอาหารในวันนี้ กดปุ่ม <strong>“+ เพิ่มอาหาร”</strong> เพื่อเปิดหน้าต่างบันทึกหรือถ่ายรูปให้ AI คำนวณได้เลยครับ
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {log.meals.map((meal) => (
+                <motion.div
+                  key={meal.id}
+                  layout
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className="p-3.5 rounded-2xl bg-white border border-slate-100 shadow-xs flex items-center gap-3"
+                >
+                  {meal.imagePreview && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={meal.imagePreview}
+                      alt={meal.name}
+                      className="w-14 h-14 rounded-xl object-cover shrink-0"
+                    />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 mb-0.5">
+                      <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[10px] font-bold">
+                        {MEAL_TYPE_LABELS[meal.mealType]}
+                      </span>
+                      {meal.aiAnalyzed && (
+                        <span className="px-2 py-0.5 rounded-md bg-teal-50 text-teal-700 text-[10px] font-bold flex items-center gap-0.5">
+                          <Sparkles className="w-2.5 h-2.5" /> AI
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-sm font-bold text-slate-900 truncate">{meal.name}</p>
+                    <p className="text-xs text-slate-500">
+                      <strong className="text-slate-800">{meal.calories.toLocaleString()} kcal</strong> • P{' '}
+                      {meal.proteinG}g / C {meal.carbsG}g / F {meal.fatG}g
+                      {meal.sugarG !== undefined && (
+                        <span
+                          className={`ml-1.5 font-semibold ${
+                            meal.sugarG >= 10 ? 'text-[#C94160]' : 'text-[#6D47D8]'
+                          }`}
+                        >
+                          • น้ำตาล {meal.sugarG}g
+                        </span>
+                      )}
+                      {meal.sodiumMg !== undefined && meal.sodiumMg > 0 && (
+                        <span className="ml-1.5 text-[#B86A14]">• โซเดียม {meal.sodiumMg} มก.</span>
+                      )}
+                    </p>
+                  </div>
+                  <button
+                    onClick={() =>
+                      persistLog(
+                        { ...log, meals: log.meals.filter((m) => m.id !== meal.id) },
+                        'ลบรายการอาหารแล้ว'
+                      )
+                    }
+                    className="p-2 rounded-xl hover:bg-rose-50 text-slate-400 hover:text-rose-500 cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </motion.div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Right Column: Exercise + Water/Sleep Quick Card */}
+        <div className="lg:col-span-5 space-y-5">
+          {/* Exercise Card */}
+          <section className="glass-card rounded-[28px] p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Dumbbell className="w-5 h-5 text-[#D97706]" />
+                <h2 className="text-base font-bold text-slate-900">
+                  ออกกำลังกาย ({log.exercises.length})
+                </h2>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!log.restDayNote) {
+                      persistLog(
+                        { ...log, didExercise: false, restDayNote: 'วันพักผ่อน (Rest Day)' },
+                        'บันทึกเป็นวันพักผ่อนแล้ว'
+                      );
+                    } else {
+                      persistLog({ ...log, restDayNote: undefined });
+                    }
+                  }}
+                  className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer transition-colors ${
+                    log.restDayNote
+                      ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  {log.restDayNote ? '✓ วันพักผ่อน' : 'วันพักผ่อน'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setExErrors({});
+                    setActiveModal('exercise');
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-[#F59E0B] hover:bg-[#D97706] text-white text-xs font-bold flex items-center gap-1 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" /> เพิ่มกิจกรรม
+                </button>
+              </div>
+            </div>
+
+            {log.restDayNote ? (
+              <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs">
+                วันนี้บันทึกเป็น <strong>{log.restDayNote}</strong> แล้ว — การพักฟื้นกล้ามเนื้อก็สำคัญไม่แพ้การฝึกครับ!
+              </div>
+            ) : (
+              <>
+                <div className="p-3 rounded-2xl bg-amber-50/70 border border-amber-200/70">
                   <p className="text-[11px] font-bold text-amber-800 flex items-center gap-1 mb-2">
                     <Zap className="w-3.5 h-3.5 text-amber-500" /> Template ยอดฮิต (กดเพิ่มทันที):
                   </p>
                   <div className="flex flex-wrap gap-1.5">
-                    {QUICK_WORKOUT_PRESETS.map((p) => (
+                    {QUICK_WORKOUT_PRESETS.slice(0, 4).map((p) => (
                       <motion.button
                         key={p.name}
-                        whileHover={{ scale: 1.04 }}
-                        whileTap={{ scale: 0.95 }}
+                        whileHover={{ scale: 1.03 }}
+                        whileTap={{ scale: 0.96 }}
                         onClick={() => handleQuickAddWorkout(p)}
                         className="px-2.5 py-1.5 rounded-xl bg-white hover:bg-amber-100/70 border border-amber-200 text-xs font-medium text-slate-800 cursor-pointer"
                       >
@@ -1291,15 +1031,15 @@ function DailyLogContent() {
                 </div>
 
                 {log.exercises.length === 0 ? (
-                  <div className="p-6 rounded-2xl bg-white/60 border border-dashed border-slate-200 text-center text-xs text-slate-500">
-                    ยังไม่มีรายการออกกำลังกายในวันนี้
+                  <div className="p-5 rounded-2xl bg-white/70 border border-dashed border-slate-200 text-center text-xs text-slate-500">
+                    ยังไม่มีรายการออกกำลังกาย กดปุ่ม <strong>“+ เพิ่มกิจกรรม”</strong> หรือเลือก Template ด้านบนได้เลยครับ
                   </div>
                 ) : (
                   <div className="space-y-2.5">
                     {log.exercises.map((ex) => (
                       <div
                         key={ex.id}
-                        className="p-4 rounded-2xl bg-white border border-slate-100 shadow-xs flex items-start justify-between gap-3"
+                        className="p-3.5 rounded-2xl bg-white border border-slate-100 shadow-xs flex items-start justify-between gap-3"
                       >
                         <div>
                           <div className="flex items-center gap-1.5 mb-1">
@@ -1329,222 +1069,587 @@ function DailyLogContent() {
                     ))}
                   </div>
                 )}
-              </div>
-            </motion.div>
-          )}
+              </>
+            )}
+          </section>
 
-          {/* ==================== TAB 2: WATER, SLEEP & IF TIMER ==================== */}
-          {tab === 2 && (
-            <motion.div
-              key="t2"
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              className="grid grid-cols-1 md:grid-cols-2 gap-5"
-            >
-              {/* Water Card */}
-              <div className="p-5 rounded-3xl bg-gradient-to-br from-sky-50 to-cyan-50/70 border border-sky-200/80">
-                <div className="flex items-center gap-2 mb-2">
-                  <Droplets className="w-5 h-5 text-sky-500" />
-                  <h4 className="font-bold text-slate-900">ติดตามการดื่มน้ำ</h4>
-                </div>
-                <div className="text-3xl font-bold text-sky-700 mb-1">
+          {/* Compact Water & Sleep Summary Card */}
+          <section className="glass-card rounded-[28px] p-5 space-y-3.5 bg-gradient-to-br from-[#F0FAFF] to-white">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Droplets className="w-5 h-5 text-sky-500" />
+                <h2 className="text-base font-bold text-slate-900">น้ำดื่ม, การนอน &amp; IF</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveModal('wellness')}
+                className="px-3 py-1.5 rounded-xl bg-white border border-sky-200 hover:bg-sky-50 text-sky-700 text-xs font-bold flex items-center gap-1 cursor-pointer"
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" /> แก้ไข / จับเวลา IF
+              </button>
+            </div>
+
+            <div>
+              <div className="flex items-baseline justify-between mb-1">
+                <span className="text-xl font-bold text-sky-700">
                   {log.waterMl.toLocaleString()}{' '}
-                  <span className="text-xs font-medium text-slate-500">
-                    / {waterTarget.toLocaleString()} มล. ({Math.round(log.waterMl / 250)} แก้ว)
-                  </span>
-                </div>
-                <div className="h-3 w-full rounded-full bg-sky-200/60 overflow-hidden mb-4">
-                  <motion.div
-                    animate={{ width: `${Math.min(100, (log.waterMl / waterTarget) * 100)}%` }}
-                    className="h-full rounded-full bg-gradient-to-r from-sky-400 to-cyan-500"
-                  />
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    onClick={() => persistLog({ ...log, waterMl: log.waterMl + 250 })}
-                    className="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-semibold shadow-md shadow-sky-500/25 cursor-pointer"
-                  >
-                    +1 แก้ว (250 มล.)
-                  </button>
-                  <button
-                    onClick={() => persistLog({ ...log, waterMl: log.waterMl + 500 })}
-                    className="px-4 py-2 rounded-xl bg-white border border-sky-200 text-sky-700 text-xs font-semibold hover:bg-sky-50 cursor-pointer"
-                  >
-                    +1 ขวด (500 มล.)
-                  </button>
-                  <button
-                    onClick={() => persistLog({ ...log, waterMl: Math.max(0, log.waterMl - 250) })}
-                    className="px-3 py-2 rounded-xl bg-white/70 text-slate-500 text-xs font-semibold hover:bg-white cursor-pointer"
-                  >
-                    -250
-                  </button>
-                </div>
+                  <span className="text-xs font-medium text-slate-500">/ {waterTarget.toLocaleString()} มล.</span>
+                </span>
+                <span className="text-xs font-semibold text-slate-500">
+                  {log.sleepHours ? `😴 นอน ${log.sleepHours} ชม.` : 'ยังไม่กรอกการนอน'}
+                </span>
               </div>
-
-              {/* Sleep & Mood Card */}
-              <div className="p-5 rounded-3xl bg-white border border-slate-200/80 space-y-3.5">
-                <div className="flex items-center gap-2">
-                  <Moon className="w-5 h-5 text-indigo-500" />
-                  <h4 className="font-bold text-slate-900">การนอนหลับ & อารมณ์</h4>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-500 mb-1">ชั่วโมงการนอน (ชม.)</label>
-                  <input
-                    type="number"
-                    step="0.5"
-                    min="0"
-                    max="24"
-                    placeholder="เช่น 7.5"
-                    value={log.sleepHours ?? ''}
-                    onChange={(e) =>
-                      persistLog({
-                        ...log,
-                        sleepHours: e.target.value ? Number(e.target.value) : undefined,
-                      })
-                    }
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm outline-none focus:border-emerald-500"
-                  />
-                </div>
-                <div>
-                  <span className="block text-xs font-semibold text-slate-500 mb-1">คุณภาพการนอน</span>
-                  <div className="flex gap-1">
-                    {[1, 2, 3, 4, 5].map((star) => (
-                      <button
-                        key={star}
-                        type="button"
-                        onClick={() => persistLog({ ...log, sleepQuality: star })}
-                        className="p-1 cursor-pointer"
-                      >
-                        <Star
-                          className={`w-6 h-6 transition-colors ${
-                            (log.sleepQuality || 0) >= star
-                              ? 'fill-amber-400 text-amber-400'
-                              : 'text-slate-300'
-                          }`}
-                        />
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div>
-                  <span className="block text-xs font-semibold text-slate-500 mb-1.5">ความรู้สึกวันนี้</span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {MOOD_OPTIONS.map((m) => (
-                      <button
-                        key={m.value}
-                        type="button"
-                        onClick={() => persistLog({ ...log, mood: m.value })}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                          log.mood === m.value
-                            ? 'bg-emerald-500 text-white shadow-sm'
-                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                        }`}
-                      >
-                        {m.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+              <div className="h-2.5 w-full rounded-full bg-sky-100 overflow-hidden mb-3">
+                <motion.div
+                  animate={{ width: `${Math.min(100, (log.waterMl / waterTarget) * 100)}%` }}
+                  className="h-full rounded-full bg-gradient-to-r from-sky-400 to-cyan-500"
+                />
               </div>
-
-              <FastingTimerCard />
-            </motion.div>
-          )}
-
-          {/* ==================== TAB 3: AI DAILY SUMMARY ==================== */}
-          {tab === 3 && (
-            <motion.div
-              key="t3"
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              className="space-y-5"
-            >
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-[26px] bg-gradient-to-r from-[#DCEBFF] via-[#EEF5FF] to-[#F6F2FF] border border-white shadow-sm">
-                <div className="flex items-center gap-4">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src="/images/chibi-avo.jpg"
-                    alt="Chibi Avo AI Coach"
-                    className="w-14 h-14 rounded-2xl object-cover shadow-md border-2 border-white shrink-0"
-                  />
-                  <div>
-                    <h3 className="text-base sm:text-lg font-bold text-slate-800">สรุปสุขภาพประจำวันด้วย AI</h3>
-                    <p className="text-xs text-slate-500">
-                      วิเคราะห์จากอาหาร แคลอรี่ ออกกำลังกาย น้ำดื่ม และการนอนที่คุณกรอกในวันนี้
-                    </p>
-                  </div>
-                </div>
-                <motion.button
-                  whileHover={{ scale: 1.03 }}
-                  whileTap={{ scale: 0.96 }}
-                  disabled={generatingSummary}
-                  onClick={handleGenerateSummary}
-                  className="px-5 py-3 rounded-full bg-gradient-to-r from-[#4B7BF5] to-[#6FA0FF] text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-[#4B7BF5]/25 cursor-pointer disabled:opacity-60 shrink-0"
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => persistLog({ ...log, waterMl: log.waterMl + 250 })}
+                  className="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-semibold shadow-sm cursor-pointer"
                 >
-                  {generatingSummary ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <Sparkles className="w-4 h-4" />
-                  )}
-                  {generatingSummary
-                    ? 'AI กำลังสรุป...'
-                    : log.aiSummary
-                    ? 'สรุปใหม่อีกครั้ง'
-                    : 'ให้ AI สรุปผลวันนี้'}
-                </motion.button>
+                  +1 แก้ว (250 มล.)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => persistLog({ ...log, waterMl: log.waterMl + 500 })}
+                  className="px-3.5 py-2 rounded-xl bg-white border border-sky-200 text-sky-700 text-xs font-semibold hover:bg-sky-50 cursor-pointer"
+                >
+                  +1 ขวด (500 มล.)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => persistLog({ ...log, waterMl: Math.max(0, log.waterMl - 250) })}
+                  className="px-3 py-2 rounded-xl bg-white/80 text-slate-500 text-xs font-semibold hover:bg-white cursor-pointer"
+                >
+                  -250
+                </button>
               </div>
-
-              {log.aiSummary ? (
-                <div className="rounded-3xl bg-white border border-emerald-200 p-5 sm:p-7 shadow-lg space-y-5">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div>
-                      <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold mb-2">
-                        <CheckCircle2 className="w-3.5 h-3.5" /> บันทึกสรุปแล้ว — ขึ้นเช็กถูก ✓ บนปฏิทิน
-                      </span>
-                      <h4 className="text-xl font-bold text-slate-900">{log.aiSummary.headline}</h4>
-                    </div>
-                    <div className="px-5 py-3 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white text-center shadow-lg shadow-emerald-500/25">
-                      <div className="text-3xl font-bold leading-none">{log.aiSummary.score}</div>
-                      <div className="text-[11px] opacity-90 mt-1">คะแนนสุขภาพ</div>
-                    </div>
-                  </div>
-
-                  <p className="text-sm text-slate-700 leading-relaxed">{log.aiSummary.overview}</p>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="p-4 rounded-2xl bg-emerald-50/80 border border-emerald-200/80">
-                      <h5 className="text-xs font-bold text-emerald-800 mb-2">✅ จุดเด่นของวันนี้</h5>
-                      <ul className="space-y-1.5 text-xs text-slate-700">
-                        {log.aiSummary.highlights.map((h, i) => (
-                          <li key={i}>• {h}</li>
-                        ))}
-                      </ul>
-                    </div>
-                    <div className="p-4 rounded-2xl bg-amber-50/80 border border-amber-200/80">
-                      <h5 className="text-xs font-bold text-amber-800 mb-2">💡 สิ่งที่ปรับปรุงเพิ่มได้</h5>
-                      <ul className="space-y-1.5 text-xs text-slate-700">
-                        {log.aiSummary.improvements.map((imp, i) => (
-                          <li key={i}>• {imp}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  </div>
-
-                  <div className="p-4 rounded-2xl bg-teal-50 border border-teal-200 text-teal-950 text-xs sm:text-sm">
-                    <strong>✨ คำแนะนำสำหรับวันพรุ่งนี้:</strong> {log.aiSummary.tomorrowTip}
-                  </div>
-                </div>
-              ) : (
-                <div className="p-6 rounded-2xl bg-slate-50 border border-dashed border-slate-200 text-center text-xs text-slate-500">
-                  เมื่อบันทึกมื้ออาหารและออกกำลังกายของวันนี้แล้ว กดปุ่ม <strong>“ให้ AI สรุปผลวันนี้”</strong> ด้านบนเพื่อรับคะแนนสุขภาพและเช็กถูก ✓ บนปฏิทินครับ
-                </div>
-              )}
-            </motion.div>
-          )}
-        </AnimatePresence>
+            </div>
+          </section>
+        </div>
       </div>
+
+      {/* AI Daily Summary Section */}
+      <section ref={aiSummarySectionRef} className="glass-card rounded-[28px] p-5 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-[22px] bg-gradient-to-r from-[#DCEBFF] via-[#EEF5FF] to-[#F6F2FF] border border-white shadow-xs">
+          <div className="flex items-center gap-3.5">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/images/chibi-avo.jpg"
+              alt="Chibi Avo AI Coach"
+              className="w-14 h-14 rounded-2xl object-cover shadow-md border-2 border-white shrink-0"
+            />
+            <div>
+              <h3 className="text-base sm:text-lg font-bold text-slate-800">สรุปสุขภาพประจำวันด้วย AI</h3>
+              <p className="text-xs text-slate-500">
+                วิเคราะห์จากอาหาร แคลอรี่ น้ำตาล โซเดียม ออกกำลังกาย น้ำดื่ม และการนอนของวันนี้
+              </p>
+            </div>
+          </div>
+          <motion.button
+            whileHover={{ scale: 1.03 }}
+            whileTap={{ scale: 0.96 }}
+            disabled={generatingSummary}
+            onClick={handleGenerateSummary}
+            className="px-5 py-3 rounded-full bg-gradient-to-r from-[#4B7BF5] to-[#6FA0FF] text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-[#4B7BF5]/25 cursor-pointer disabled:opacity-60 shrink-0"
+          >
+            {generatingSummary ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+            {generatingSummary ? 'AI กำลังสรุป...' : log.aiSummary ? 'สรุปใหม่อีกครั้ง' : 'ให้ AI สรุปผลวันนี้'}
+          </motion.button>
+        </div>
+
+        {log.aiSummary ? (
+          <div className="rounded-3xl bg-white border border-emerald-200 p-5 sm:p-6 shadow-sm space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold mb-2">
+                  <CheckCircle2 className="w-3.5 h-3.5" /> บันทึกสรุปแล้ว — ขึ้นเช็กถูก ✓ บนปฏิทิน
+                </span>
+                <h4 className="text-lg sm:text-xl font-bold text-slate-900">{log.aiSummary.headline}</h4>
+              </div>
+              <div className="px-5 py-3 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white text-center shadow-lg shadow-emerald-500/25">
+                <div className="text-3xl font-bold leading-none">{log.aiSummary.score}</div>
+                <div className="text-[11px] opacity-90 mt-1">คะแนนสุขภาพ</div>
+              </div>
+            </div>
+
+            <p className="text-sm text-slate-700 leading-relaxed">{log.aiSummary.overview}</p>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="p-4 rounded-2xl bg-emerald-50/80 border border-emerald-200/80">
+                <h5 className="text-xs font-bold text-emerald-800 mb-2">✅ จุดเด่นของวันนี้</h5>
+                <ul className="space-y-1.5 text-xs text-slate-700">
+                  {log.aiSummary.highlights.map((h, i) => (
+                    <li key={i}>• {h}</li>
+                  ))}
+                </ul>
+              </div>
+              <div className="p-4 rounded-2xl bg-amber-50/80 border border-amber-200/80">
+                <h5 className="text-xs font-bold text-amber-800 mb-2">💡 สิ่งที่ปรับปรุงเพิ่มได้</h5>
+                <ul className="space-y-1.5 text-xs text-slate-700">
+                  {log.aiSummary.improvements.map((imp, i) => (
+                    <li key={i}>• {imp}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-teal-50 border border-teal-200 text-teal-950 text-xs sm:text-sm">
+              <strong>✨ คำแนะนำสำหรับวันพรุ่งนี้:</strong> {log.aiSummary.tomorrowTip}
+            </div>
+          </div>
+        ) : (
+          <div className="p-5 rounded-2xl bg-slate-50 border border-dashed border-slate-200 text-center text-xs text-slate-500">
+            เมื่อบันทึกมื้ออาหารและออกกำลังกายของวันนี้แล้ว กดปุ่ม <strong>“ให้ AI สรุปผลวันนี้”</strong> เพื่อรับคะแนนสุขภาพและเช็กถูก ✓ บนปฏิทินครับ
+          </div>
+        )}
+      </section>
+
+      {/* ==================== MODAL 1: ADD MEAL + PHOTO AI ==================== */}
+      <PastelModal
+        open={activeModal === 'meal'}
+        onClose={() => setActiveModal(null)}
+        title="เพิ่มมื้ออาหาร"
+        subtitle="ถ่ายรูปให้ AI คำนวณ หรือเลือกจากคลัง DB ของคุณ"
+        icon={<Utensils className="w-5 h-5" />}
+        maxWidthClass="max-w-xl"
+      >
+        <div className="space-y-4">
+          {/* AI Camera Scanner Card */}
+          <div className="relative rounded-3xl overflow-hidden border-2 border-dashed border-emerald-400/80 bg-gradient-to-br from-emerald-50/80 to-teal-50/50 p-3.5">
+            {photoPreview && (
+              <div className="relative rounded-2xl overflow-hidden mb-3 aspect-[16/9] bg-slate-900">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={photoPreview}
+                  alt="Food preview"
+                  className={`w-full h-full object-cover transition-all ${analyzingPhoto ? 'opacity-60 scale-105' : 'opacity-100'}`}
+                />
+                {analyzingPhoto && (
+                  <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/40 backdrop-blur-xs text-white">
+                    <Loader2 className="w-7 h-7 animate-spin text-emerald-400 mb-1.5" />
+                    <span className="text-xs font-bold">AI กำลังสแกนและคำนวณแคลอรี่...</span>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="mb-2.5">
+              <PastelInput
+                placeholder="คำใบ้เพิ่มเติมให้ AI (ไม่บังคับ) เช่น ไม่ใส่น้ำตาล, ข้าวครึ่งทัพพี"
+                value={photoHint}
+                onChange={setPhotoHint}
+                className="bg-white text-xs"
+              />
+            </div>
+
+            <label className="w-full py-2.5 rounded-full bg-gradient-to-r from-[#4B7BF5] to-[#6FA0FF] text-white font-semibold text-sm shadow-md shadow-[#4B7BF5]/20 flex items-center justify-center gap-2 cursor-pointer hover:opacity-95 transition-opacity">
+              {analyzingPhoto ? <Loader2 className="w-4 h-4 animate-spin" /> : <Camera className="w-4 h-4" />}
+              {analyzingPhoto ? 'กำลังวิเคราะห์...' : 'ถ่ายรูป / เลือกรูปอาหารให้ AI คำนวณ'}
+              <input
+                type="file"
+                accept="image/*"
+                capture="environment"
+                hidden
+                disabled={analyzingPhoto}
+                onChange={handlePhotoUpload}
+              />
+            </label>
+          </div>
+
+          {aiFoodTip && (
+            <div className="p-3 rounded-2xl bg-teal-50 border border-teal-200 text-teal-900 text-xs flex items-start gap-2">
+              <Sparkles className="w-4 h-4 text-teal-600 shrink-0 mt-0.5" />
+              <div>
+                <strong>คำแนะนำจาก AI:</strong> {aiFoodTip}
+              </div>
+            </div>
+          )}
+
+          <form onSubmit={handleAddMeal} noValidate className="space-y-3.5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div ref={foodComboRef} className="sm:col-span-2 relative">
+                <PastelInput
+                  id="daily-meal-name"
+                  label="ชื่อเมนูอาหาร *"
+                  placeholder="เช่น ข้าวอกไก่ย่าง (แตะเพื่อเลือกจาก DB)"
+                  value={mealName}
+                  error={mealErrors.name}
+                  onFocus={() => setShowSuggestions(true)}
+                  onChange={(v) => {
+                    setMealName(v);
+                    if (mealErrors.name) setMealErrors((prev) => ({ ...prev, name: undefined }));
+                    setShowSuggestions(true);
+                  }}
+                />
+                {showSuggestions && matchingLibraryFoods.length > 0 && (
+                  <div className="absolute left-0 right-0 mt-1.5 z-40 rounded-2xl bg-white/95 backdrop-blur-xl border border-[#DCEAFF] shadow-xl overflow-hidden max-h-56 overflow-y-auto overscroll-contain touch-pan-y">
+                    <div className="sticky top-0 z-10 px-3 py-1.5 bg-[#EEF4FF] text-[10px] font-bold text-[#3563E9] flex items-center justify-between">
+                      <span>⚡ เลือกเมนูเพื่อเติมแคลอรี่อัตโนมัติ</span>
+                      <button
+                        type="button"
+                        onClick={() => setShowSuggestions(false)}
+                        className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                      >
+                        ปิด
+                      </button>
+                    </div>
+                    {matchingLibraryFoods.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => applySavedFoodToForm(item)}
+                        className="w-full text-left px-3.5 py-2.5 hover:bg-[#F6F9FF] active:bg-[#EEF4FF] border-t border-[#F1F5FD] flex items-center justify-between gap-2 cursor-pointer"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <p className="text-xs font-bold text-slate-800 truncate">{item.name}</p>
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[9px] font-bold shrink-0 ${
+                                item.source === 'db'
+                                  ? 'bg-[#E1F7EC] text-[#0F825C]'
+                                  : 'bg-[#EEF4FF] text-[#3B68D8]'
+                              }`}
+                            >
+                              {item.source === 'db' ? `DB • ${item.useCount}x` : 'แนะนำ'}
+                            </span>
+                          </div>
+                          <p className="text-[10px] text-slate-400">
+                            P {item.proteinG}g / C {item.carbsG}g / F {item.fatG}g
+                          </p>
+                        </div>
+                        <span className="text-xs font-bold text-[#4B7BF5] shrink-0">{item.calories} kcal</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <PastelSelect
+                label="มื้ออาหาร"
+                value={mealType}
+                onChange={(v) => setMealType(v as MealType)}
+                options={Object.entries(MEAL_TYPE_LABELS).map(([k, v]) => ({ value: k, label: v }))}
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <PastelInput
+                id="daily-meal-calories"
+                label="แคลอรี่ (kcal) *"
+                type="number"
+                placeholder="เช่น 450"
+                value={mealCalories}
+                error={mealErrors.calories}
+                onChange={(v) => {
+                  setMealCalories(v);
+                  if (mealErrors.calories) setMealErrors((prev) => ({ ...prev, calories: undefined }));
+                }}
+              />
+              <PastelInput
+                label="ปริมาณ"
+                placeholder="เช่น 1 จาน / 1 ชาม"
+                value={mealPortion}
+                onChange={setMealPortion}
+              />
+            </div>
+
+            <div className="grid grid-cols-3 gap-2.5">
+              <PastelInput label="โปรตีน (ก.)" type="number" placeholder="0" value={mealProtein} onChange={setMealProtein} className="text-xs" />
+              <PastelInput label="คาร์บ (ก.)" type="number" placeholder="0" value={mealCarbs} onChange={setMealCarbs} className="text-xs" />
+              <PastelInput label="ไขมัน (ก.)" type="number" placeholder="0" value={mealFat} onChange={setMealFat} className="text-xs" />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <PastelInput label="น้ำตาล (ก.)" type="number" placeholder="0 (แนะนำ ≤ 24 ก./วัน)" value={mealSugar} onChange={setMealSugar} className="text-xs" />
+              <PastelInput label="โซเดียม (มก.)" type="number" placeholder="0 (ไม่บังคับ)" value={mealSodium} onChange={setMealSodium} className="text-xs" />
+            </div>
+
+            <motion.button
+              whileHover={{ scale: 1.01 }}
+              whileTap={{ scale: 0.98 }}
+              type="submit"
+              className="w-full py-3 rounded-full bg-gradient-to-r from-[#4B7BF5] to-[#6FA0FF] text-white font-semibold text-sm flex items-center justify-center gap-1.5 shadow-lg shadow-[#4B7BF5]/25 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" /> บันทึกมื้ออาหารนี้
+            </motion.button>
+          </form>
+        </div>
+      </PastelModal>
+
+      {/* ==================== MODAL 2: ADD EXERCISE ==================== */}
+      <PastelModal
+        open={activeModal === 'exercise'}
+        onClose={() => setActiveModal(null)}
+        title="บันทึกการออกกำลังกาย"
+        subtitle="เลือกท่าที่เล่น ระบบคำนวณแคลอรี่อัตโนมัติตามสูตร MET"
+        icon={<Dumbbell className="w-5 h-5" />}
+        maxWidthClass="max-w-xl"
+      >
+        <form onSubmit={handleAddExercise} noValidate className="space-y-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <PastelSelect
+              label="1. ประเภทการออกกำลังกาย"
+              value={exCategory}
+              onChange={(cat) => {
+                setExCategory(cat);
+                setSelectedMoves([]);
+              }}
+              options={WORKOUT_CATEGORIES.map((c) => ({ value: c, label: c }))}
+            />
+            <div>
+              <label className="block text-xs font-semibold text-slate-500 mb-1.5">
+                ระดับความหนัก (ช่วยคำนวณแคล)
+              </label>
+              <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-[#EEF4FF]">
+                {[
+                  { id: 'light', label: 'เบา' },
+                  { id: 'moderate', label: 'ปานกลาง' },
+                  { id: 'hard', label: 'หนัก' },
+                ].map((lv) => (
+                  <button
+                    key={lv.id}
+                    type="button"
+                    onClick={() => setExIntensity(lv.id as 'light' | 'moderate' | 'hard')}
+                    className={`py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                      exIntensity === lv.id
+                        ? 'bg-[#4B7BF5] text-white shadow-xs'
+                        : 'text-slate-600 hover:bg-white/60'
+                    }`}
+                  >
+                    {lv.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="p-3.5 rounded-2xl bg-[#F6F9FF] border border-[#DCEAFF]">
+            <p className="text-[11px] font-bold text-[#3563E9] mb-2">
+              2. แตะเลือกท่าที่เล่นได้ง่ายๆ (เลือกได้หลายท่า — นับจำนวนท่าให้อัตโนมัติ):
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {(EXERCISE_MOVES_BY_CATEGORY[exCategory] || []).map((move) => {
+                const picked = selectedMoves.includes(move);
+                return (
+                  <button
+                    key={move}
+                    type="button"
+                    onClick={() => toggleExerciseMove(move)}
+                    className={`px-2.5 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer border ${
+                      picked
+                        ? 'bg-[#4B7BF5] text-white border-[#4B7BF5] shadow-2xs'
+                        : 'bg-white text-slate-700 border-[#DCEAFF] hover:bg-[#EEF4FF]'
+                    }`}
+                  >
+                    {picked ? '✓ ' : '+ '}
+                    {move}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <PastelInput
+            id="daily-ex-name"
+            label="ชื่อการออกกำลังกาย / ท่าที่เล่น *"
+            placeholder="แตะเลือกท่าด้านบน หรือพิมพ์เองได้เลย"
+            value={exName}
+            error={exErrors.name}
+            onChange={(v) => {
+              setExName(v);
+              if (exErrors.name) setExErrors({});
+            }}
+          />
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <PastelNumberPicker
+              label="จำนวนท่า"
+              unit="ท่า"
+              min={1}
+              max={20}
+              step={1}
+              showSlider={false}
+              value={exCount}
+              onChange={setExCount}
+            />
+            <PastelInput
+              label="จำนวนเซ็ต / รายละเอียด"
+              placeholder="เช่น 3 เซ็ต x 12 ครั้ง"
+              value={exSets}
+              onChange={setExSets}
+            />
+          </div>
+
+          <PastelNumberPicker
+            label="ระยะเวลาที่ออกกำลังกาย"
+            unit="นาที"
+            min={5}
+            max={180}
+            step={5}
+            showSlider={false}
+            value={exDuration}
+            onChange={setExDuration}
+            presets={[15, 30, 45, 60]}
+          />
+
+          <div>
+            <PastelNumberPicker
+              label={`แคลอรี่เผาผลาญโดยประมาณ (คำนวณจาก นน. ${user?.weightKg || 65} กก.)`}
+              unit="kcal"
+              min={20}
+              max={1200}
+              step={20}
+              value={exCalories}
+              onChange={setExCalories}
+            />
+            <p className="text-[11px] text-[#4B7BF5] mt-1 px-1">
+              ✨ ไม่ต้องใส่นาฬิกาก็รู้แคลอรี่ได้ ระบบคำนวณให้ตามสูตร MET (ปรับแก้เองได้ถ้ามีนาฬิกา)
+            </p>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-500 mb-1.5">โน้ตเพิ่มเติม (ไม่บังคับ)</label>
+            <textarea
+              rows={2}
+              placeholder="เช่น เพิ่มน้ำหนักดัมเบลได้ 2 กก."
+              value={exNotes}
+              onChange={(e) => setExNotes(e.target.value)}
+              className="w-full px-3.5 py-2.5 rounded-2xl bg-[#F6F9FF] border border-[#DCEAFF] focus:border-[#4B7BF5] focus:bg-white text-sm outline-none transition-all"
+            />
+          </div>
+
+          <motion.button
+            whileHover={{ scale: 1.01 }}
+            whileTap={{ scale: 0.98 }}
+            type="submit"
+            className="w-full py-3.5 rounded-full bg-gradient-to-r from-[#4B7BF5] to-[#6FA0FF] text-white font-semibold text-sm flex items-center justify-center gap-1.5 shadow-lg shadow-[#4B7BF5]/25 cursor-pointer"
+          >
+            <Plus className="w-4 h-4" /> บันทึกการออกกำลังกาย
+          </motion.button>
+        </form>
+      </PastelModal>
+
+      {/* ==================== MODAL 3: WATER, SLEEP, MOOD & IF ==================== */}
+      <PastelModal
+        open={activeModal === 'wellness'}
+        onClose={() => setActiveModal(null)}
+        title="น้ำดื่ม, การนอนหลับ & ตัวจับเวลา IF"
+        subtitle="อัปเดตข้อมูลสุขภาพประจำวันแบบเรียลไทม์"
+        icon={<Droplets className="w-5 h-5" />}
+        maxWidthClass="max-w-xl"
+      >
+        <div className="space-y-4">
+          {/* Water */}
+          <div className="p-4 rounded-3xl bg-gradient-to-br from-sky-50 to-cyan-50/70 border border-sky-200/80">
+            <div className="flex items-center gap-2 mb-2">
+              <Droplets className="w-5 h-5 text-sky-500" />
+              <h4 className="font-bold text-slate-900">ติดตามการดื่มน้ำ</h4>
+            </div>
+            <div className="text-2xl font-bold text-sky-700 mb-1">
+              {log.waterMl.toLocaleString()}{' '}
+              <span className="text-xs font-medium text-slate-500">
+                / {waterTarget.toLocaleString()} มล. ({Math.round(log.waterMl / 250)} แก้ว)
+              </span>
+            </div>
+            <div className="h-3 w-full rounded-full bg-sky-200/60 overflow-hidden mb-3">
+              <motion.div
+                animate={{ width: `${Math.min(100, (log.waterMl / waterTarget) * 100)}%` }}
+                className="h-full rounded-full bg-gradient-to-r from-sky-400 to-cyan-500"
+              />
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => persistLog({ ...log, waterMl: log.waterMl + 250 })}
+                className="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-semibold shadow-sm cursor-pointer"
+              >
+                +1 แก้ว (250 มล.)
+              </button>
+              <button
+                type="button"
+                onClick={() => persistLog({ ...log, waterMl: log.waterMl + 500 })}
+                className="px-4 py-2 rounded-xl bg-white border border-sky-200 text-sky-700 text-xs font-semibold hover:bg-sky-50 cursor-pointer"
+              >
+                +1 ขวด (500 มล.)
+              </button>
+              <button
+                type="button"
+                onClick={() => persistLog({ ...log, waterMl: Math.max(0, log.waterMl - 250) })}
+                className="px-3 py-2 rounded-xl bg-white/70 text-slate-500 text-xs font-semibold hover:bg-white cursor-pointer"
+              >
+                -250
+              </button>
+            </div>
+          </div>
+
+          {/* Sleep & Mood */}
+          <div className="p-4 rounded-3xl bg-white border border-slate-200/80 space-y-3.5">
+            <div className="flex items-center gap-2">
+              <Moon className="w-5 h-5 text-indigo-500" />
+              <h4 className="font-bold text-slate-900">การนอนหลับ &amp; อารมณ์</h4>
+            </div>
+            <PastelInput
+              label="ชั่วโมงการนอน (ชม.)"
+              type="number"
+              step="0.5"
+              min="0"
+              max="24"
+              placeholder="เช่น 7.5"
+              value={log.sleepHours ?? ''}
+              onChange={(val) =>
+                persistLog({
+                  ...log,
+                  sleepHours: val ? Number(val) : undefined,
+                })
+              }
+            />
+            <div>
+              <span className="block text-xs font-semibold text-slate-500 mb-1">คุณภาพการนอน</span>
+              <div className="flex gap-1">
+                {[1, 2, 3, 4, 5].map((star) => (
+                  <button
+                    key={star}
+                    type="button"
+                    onClick={() => persistLog({ ...log, sleepQuality: star })}
+                    className="p-1 cursor-pointer"
+                  >
+                    <Star
+                      className={`w-6 h-6 transition-colors ${
+                        (log.sleepQuality || 0) >= star ? 'fill-amber-400 text-amber-400' : 'text-slate-300'
+                      }`}
+                    />
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <span className="block text-xs font-semibold text-slate-500 mb-1.5">ความรู้สึกวันนี้</span>
+              <div className="flex flex-wrap gap-1.5">
+                {MOOD_OPTIONS.map((m) => (
+                  <button
+                    key={m.value}
+                    type="button"
+                    onClick={() => persistLog({ ...log, mood: m.value })}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                      log.mood === m.value
+                        ? 'bg-[#4B7BF5] text-white shadow-sm'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <FastingTimerCard />
+        </div>
+      </PastelModal>
 
       <Toast message={toast.msg} type={toast.type} onClose={() => setToast((t) => ({ ...t, msg: null }))} />
     </AppShell>

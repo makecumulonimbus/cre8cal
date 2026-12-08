@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Eye, EyeOff, X } from 'lucide-react';
+import { AlertCircle, Eye, EyeOff, X } from 'lucide-react';
 
 interface PastelInputProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'onChange'> {
   value: string | number;
@@ -9,6 +9,7 @@ interface PastelInputProps extends Omit<React.InputHTMLAttributes<HTMLInputEleme
   label?: string;
   leftIcon?: React.ReactNode;
   showClear?: boolean;
+  error?: string;
 }
 
 export default function PastelInput({
@@ -18,6 +19,8 @@ export default function PastelInput({
   leftIcon,
   type = 'text',
   showClear = true,
+  error,
+  id,
   className = '',
   ...rest
 }: PastelInputProps) {
@@ -25,26 +28,44 @@ export default function PastelInput({
   const isPassword = type === 'password';
   const resolvedType = isPassword ? (showPassword ? 'text' : 'password') : type;
   const hasValue = String(value ?? '').length > 0;
+  const hasError = Boolean(error);
 
   return (
-    <div className="w-full">
+    <div id={id ? `${id}-wrapper` : undefined} className="w-full">
       {label && (
-        <label className="block text-xs font-semibold text-slate-500 mb-1.5">{label}</label>
+        <label
+          htmlFor={id}
+          className={`block text-xs font-semibold mb-1.5 transition-colors ${
+            hasError ? 'text-rose-600' : 'text-slate-500'
+          }`}
+        >
+          {label}
+        </label>
       )}
       <div className="relative flex items-center">
         {leftIcon && (
-          <span className="pointer-events-none absolute left-3.5 text-slate-400 flex items-center">
+          <span
+            className={`pointer-events-none absolute left-3.5 flex items-center ${
+              hasError ? 'text-rose-400' : 'text-slate-400'
+            }`}
+          >
             {leftIcon}
           </span>
         )}
         <input
           {...rest}
+          id={id}
           type={resolvedType}
           value={value}
+          aria-invalid={hasError || undefined}
           onChange={(e) => onChange(e.target.value)}
-          className={`w-full py-2.5 rounded-2xl bg-[#F6F9FF] border border-[#DCEAFF] focus:border-[#4B7BF5] focus:bg-white focus:ring-2 focus:ring-[#4B7BF5]/15 outline-none text-sm text-slate-800 placeholder:text-slate-400 transition-all ${
-            leftIcon ? 'pl-10' : 'pl-3.5'
-          } ${isPassword && hasValue && showClear ? 'pr-16' : isPassword || (hasValue && showClear) ? 'pr-10' : 'pr-3.5'} ${className}`}
+          className={`w-full py-2.5 rounded-2xl border outline-none text-sm text-slate-800 placeholder:text-slate-400 transition-all ${
+            hasError
+              ? 'bg-rose-50/50 border-rose-400 focus:border-rose-500 focus:bg-white focus:ring-2 focus:ring-rose-200'
+              : 'bg-[#F6F9FF] border-[#DCEAFF] focus:border-[#4B7BF5] focus:bg-white focus:ring-2 focus:ring-[#4B7BF5]/15'
+          } ${leftIcon ? 'pl-10' : 'pl-3.5'} ${
+            isPassword && hasValue && showClear ? 'pr-16' : isPassword || (hasValue && showClear) ? 'pr-10' : 'pr-3.5'
+          } ${className}`}
         />
 
         {/* Right action buttons: Clear (X) & Password Eye Toggle */}
@@ -73,6 +94,12 @@ export default function PastelInput({
           )}
         </div>
       </div>
+      {error && (
+        <p className="mt-1.5 text-[11px] font-semibold text-rose-600 flex items-center gap-1">
+          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+          <span>{error}</span>
+        </p>
+      )}
     </div>
   );
 }

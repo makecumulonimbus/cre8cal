@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import AppShell from '@/components/AppShell';
 import PastelInput from '@/components/PastelInput';
+import { scrollToInvalidField } from '@/components/PastelModal';
 import PastelSelect from '@/components/PastelSelect';
 import Toast from '@/components/Toast';
 import { useAuth } from '@/context/AuthContext';
@@ -87,6 +88,7 @@ export default function FoodLibraryPage() {
   const [aiTip, setAiTip] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [formErrors, setFormErrors] = useState<{ name?: string; calories?: string }>({});
 
   useEffect(() => {
     setTodayStr(getTodayStr());
@@ -212,13 +214,21 @@ export default function FoodLibraryPage() {
   const handleCreateItem = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
-    if (!name.trim() || calories === '') {
-      setToast({ msg: 'กรุณาระบุชื่อสินค้าและพลังงาน (kcal)', type: 'error' });
-      return;
+    const nextErrors: { name?: string; calories?: string } = {};
+    if (!name.trim()) {
+      nextErrors.name = 'กรุณาระบุชื่ออาหารหรือเครื่องดื่ม';
+    } else if (duplicateItem) {
+      nextErrors.name = `มี "${duplicateItem.name}" อยู่ในคลัง DB แล้ว ไม่สามารถบันทึกซ้ำได้`;
     }
-    if (duplicateItem) {
+    if (calories.trim() === '' || Number(calories) < 0 || Number.isNaN(Number(calories))) {
+      nextErrors.calories = 'กรุณาระบุพลังงาน (kcal)';
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setFormErrors(nextErrors);
+      scrollToInvalidField(nextErrors.name ? 'foods-name' : 'foods-calories');
       setToast({
-        msg: `มี "${duplicateItem.name}" อยู่ในคลัง DB แล้ว ไม่สามารถบันทึกซ้ำได้!`,
+        msg: nextErrors.name || 'กรุณากรอกข้อมูลในช่องสีแดงให้ครบก่อนบันทึกครับ',
         type: 'error',
       });
       return;
@@ -430,13 +440,17 @@ export default function FoodLibraryPage() {
             )}
 
             {/* Form */}
-            <form onSubmit={handleCreateItem} className="space-y-3">
+            <form onSubmit={handleCreateItem} noValidate className="space-y-3">
               <PastelInput
+                id="foods-name"
                 label="ชื่ออาหาร / เครื่องดื่ม *"
-                required
                 placeholder="เช่น นมโปรตีน Meiji สูตรไม่เติมน้ำตาล"
                 value={name}
-                onChange={setName}
+                error={formErrors.name}
+                onChange={(v) => {
+                  setName(v);
+                  if (formErrors.name) setFormErrors((prev) => ({ ...prev, name: undefined }));
+                }}
               />
 
               <div className="grid grid-cols-2 gap-3">
@@ -456,12 +470,16 @@ export default function FoodLibraryPage() {
 
               <div className="grid grid-cols-2 gap-3">
                 <PastelInput
+                  id="foods-calories"
                   label="พลังงาน (kcal) *"
                   type="number"
-                  required
                   placeholder="เช่น 190"
                   value={calories}
-                  onChange={setCalories}
+                  error={formErrors.calories}
+                  onChange={(v) => {
+                    setCalories(v);
+                    if (formErrors.calories) setFormErrors((prev) => ({ ...prev, calories: undefined }));
+                  }}
                 />
                 <PastelInput
                   label="หนึ่งหน่วยบริโภค"
