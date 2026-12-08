@@ -6,6 +6,8 @@ function buildRuleBasedSummary(log: DailyLog, profile: UserProfile): DailyAISumm
   const calIn = log.meals.reduce((s, m) => s + (Number(m.calories) || 0), 0);
   const calBurned = log.exercises.reduce((s, e) => s + (Number(e.caloriesBurned) || 0), 0);
   const proteinG = log.meals.reduce((s, m) => s + (Number(m.proteinG) || 0), 0);
+  const sugarG = log.meals.reduce((s, m) => s + (Number(m.sugarG) || 0), 0);
+  const sodiumMg = log.meals.reduce((s, m) => s + (Number(m.sodiumMg) || 0), 0);
   const target = profile.dailyCalorieTarget || 2000;
   const waterTarget = profile.dailyWaterTargetMl || 2000;
   const diff = calIn - target;
@@ -60,6 +62,17 @@ function buildRuleBasedSummary(log: DailyLog, profile: UserProfile): DailyAISumm
 
   if (proteinG >= 70) {
     highlights.push(`ได้รับโปรตีนรวมดีมาก (${proteinG} กรัม)`);
+  }
+
+  if (sugarG > 24) {
+    score -= 6;
+    improvements.push(`ได้รับน้ำตาลรวม ${sugarG} ก. (เกินเกณฑ์แนะนำ 24 ก./วัน) ลองลดเครื่องดื่มหวานหรือขนม`);
+  } else if (log.meals.length > 0 && sugarG > 0) {
+    highlights.push(`คุมปริมาณน้ำตาลได้ดี (${sugarG} / 24 ก.)`);
+  }
+
+  if (sodiumMg > 2000) {
+    improvements.push(`โซเดียมค่อนข้างสูง (${sodiumMg.toLocaleString()} มก.) ควรดื่มน้ำเพิ่มและลดอาหารรสจัด`);
   }
 
   score = Math.max(25, Math.min(100, score));
@@ -130,6 +143,8 @@ export async function POST(req: NextRequest) {
     const proteinG = log.meals.reduce((s, m) => s + (Number(m.proteinG) || 0), 0);
     const carbsG = log.meals.reduce((s, m) => s + (Number(m.carbsG) || 0), 0);
     const fatG = log.meals.reduce((s, m) => s + (Number(m.fatG) || 0), 0);
+    const sugarG = log.meals.reduce((s, m) => s + (Number(m.sugarG) || 0), 0);
+    const sodiumMg = log.meals.reduce((s, m) => s + (Number(m.sodiumMg) || 0), 0);
 
     const ai = new GoogleGenAI({ apiKey });
     const prompt = `คุณคือโค้ชสุขภาพและนักโภชนาการส่วนตัว กรุณาสรุปผลสุขภาพประจำวันที่ ${log.date} ให้กับคุณ ${profile.displayName} เป็นภาษาไทยที่อบอุ่น เป็นกันเอง และนำไปปฏิบัติได้จริง
@@ -142,7 +157,7 @@ export async function POST(req: NextRequest) {
 
 ข้อมูลที่บันทึกในวันนี้:
 - มื้ออาหาร (${log.meals.length} มื้อ): ${log.meals.map((m) => `${m.name} (${m.calories} kcal)`).join(', ') || 'ยังไม่ได้บันทึก'}
-- พลังงานรวมที่กิน: ${calIn} kcal (โปรตีน ${proteinG}g, คาร์บ ${carbsG}g, ไขมัน ${fatG}g)
+- พลังงานรวมที่กิน: ${calIn} kcal (โปรตีน ${proteinG}g, คาร์บ ${carbsG}g, ไขมัน ${fatG}g, น้ำตาล ${sugarG}g [เกณฑ์แนะนำ ≤24g/วัน], โซเดียม ${sodiumMg}mg [เกณฑ์แนะนำ ≤2000mg/วัน])
 - การออกกำลังกาย: ${
       log.exercises.length
         ? log.exercises

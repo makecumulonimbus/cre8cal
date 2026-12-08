@@ -57,6 +57,9 @@ export interface MealEntry {
   proteinG: number;
   carbsG: number;
   fatG: number;
+  sugarG?: number;
+  sodiumMg?: number;
+  fiberG?: number;
   portion?: string;
   notes?: string;
   imagePreview?: string; // small compressed dataURL thumbnail
@@ -114,12 +117,19 @@ export interface BodyMetric {
   createdAt: string;
 }
 
+export type FoodItemCategory = 'food' | 'drink' | 'snack';
+
 export interface FoodAnalysisResult {
   name: string;
+  brand?: string;
+  itemCategory?: FoodItemCategory;
   calories: number;
   proteinG: number;
   carbsG: number;
   fatG: number;
+  sugarG?: number;
+  sodiumMg?: number;
+  fiberG?: number;
   portion: string;
   healthTip: string;
   confidence: string;
@@ -129,15 +139,21 @@ export interface FoodAnalysisResult {
 export interface SavedFoodItem {
   id: string; // normalized key from food name
   name: string;
+  brand?: string;
+  itemCategory?: FoodItemCategory;
   calories: number;
   proteinG: number;
   carbsG: number;
   fatG: number;
+  sugarG?: number;
+  sodiumMg?: number;
+  fiberG?: number;
   portion?: string;
   mealType?: MealType;
   imagePreview?: string;
   imageHash?: string;
   aiAnalyzed?: boolean;
+  fromLabel?: boolean;
   useCount: number;
   lastUsedAt: string;
 }

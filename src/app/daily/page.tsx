@@ -20,6 +20,7 @@ import {
   Zap,
   Loader2,
   Star,
+  ScanBarcode,
 } from 'lucide-react';
 import AppShell from '@/components/AppShell';
 import FastingTimerCard from '@/components/FastingTimerCard';
@@ -153,6 +154,8 @@ function DailyLogContent() {
   const [mealProtein, setMealProtein] = useState('');
   const [mealCarbs, setMealCarbs] = useState('');
   const [mealFat, setMealFat] = useState('');
+  const [mealSugar, setMealSugar] = useState('');
+  const [mealSodium, setMealSodium] = useState('');
   const [mealPortion, setMealPortion] = useState('');
   const [photoHint, setPhotoHint] = useState('');
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
@@ -284,6 +287,8 @@ function DailyLogContent() {
     setMealProtein(String(item.proteinG));
     setMealCarbs(String(item.carbsG));
     setMealFat(String(item.fatG));
+    setMealSugar(item.sugarG !== undefined ? String(item.sugarG) : '');
+    setMealSodium(item.sodiumMg !== undefined ? String(item.sodiumMg) : '');
     setMealPortion(item.portion || '');
     if (item.mealType) setMealType(item.mealType);
     if (item.imagePreview) setPhotoPreview(item.imagePreview);
@@ -354,6 +359,8 @@ function DailyLogContent() {
       setMealProtein(String(data.proteinG));
       setMealCarbs(String(data.carbsG));
       setMealFat(String(data.fatG));
+      setMealSugar(data.sugarG !== undefined ? String(data.sugarG) : '');
+      setMealSodium(data.sodiumMg !== undefined ? String(data.sodiumMg) : '');
       setMealPortion(data.portion || '');
       setAiFoodTip(
         `${data.healthTip}${data.isMock ? ' (โหมดจำลอง — ใส่ GEMINI_API_KEY ใน .env.local เพื่อวิเคราะห์รูปจริง)' : ''}`
@@ -381,6 +388,8 @@ function DailyLogContent() {
       proteinG: Math.max(0, Number(mealProtein) || 0),
       carbsG: Math.max(0, Number(mealCarbs) || 0),
       fatG: Math.max(0, Number(mealFat) || 0),
+      sugarG: mealSugar !== '' ? Math.max(0, Number(mealSugar) || 0) : undefined,
+      sodiumMg: mealSodium !== '' ? Math.max(0, Number(mealSodium) || 0) : undefined,
       portion: mealPortion.trim() || undefined,
       imagePreview: photoPreview || undefined,
       aiAnalyzed: Boolean(aiFoodTip),
@@ -396,6 +405,8 @@ function DailyLogContent() {
         proteinG: newMeal.proteinG,
         carbsG: newMeal.carbsG,
         fatG: newMeal.fatG,
+        sugarG: newMeal.sugarG,
+        sodiumMg: newMeal.sodiumMg,
         portion: newMeal.portion,
         mealType: newMeal.mealType,
         imagePreview: newMeal.imagePreview,
@@ -413,6 +424,8 @@ function DailyLogContent() {
     setMealProtein('');
     setMealCarbs('');
     setMealFat('');
+    setMealSugar('');
+    setMealSodium('');
     setMealPortion('');
     setPhotoHint('');
     setPhotoPreview(null);
@@ -625,6 +638,26 @@ function DailyLogContent() {
           <span className="px-2.5 py-1 rounded-xl bg-emerald-50 text-emerald-800">โปรตีน {macros.proteinG}g</span>
           <span className="px-2.5 py-1 rounded-xl bg-amber-50 text-amber-800">คาร์บ {macros.carbsG}g</span>
           <span className="px-2.5 py-1 rounded-xl bg-indigo-50 text-indigo-800">ไขมัน {macros.fatG}g</span>
+          <span
+            className={`px-2.5 py-1 rounded-xl ${
+              macros.sugarG > 24
+                ? 'bg-[#FFF3F5] text-[#C94160] border border-[#FCD6DF]'
+                : 'bg-[#F5F1FF] text-[#6D47D8]'
+            }`}
+          >
+            น้ำตาล {macros.sugarG} / 24 ก.{macros.sugarG > 24 ? ' ⚠️ เกินเกณฑ์ WHO' : ''}
+          </span>
+          {macros.sodiumMg > 0 && (
+            <span
+              className={`px-2.5 py-1 rounded-xl ${
+                macros.sodiumMg > 2000
+                  ? 'bg-[#FFF3F5] text-[#C94160] border border-[#FCD6DF]'
+                  : 'bg-[#FFF8EA] text-[#B86A14]'
+              }`}
+            >
+              โซเดียม {macros.sodiumMg.toLocaleString()} มก.
+            </span>
+          )}
           <span className="px-2.5 py-1 rounded-xl bg-sky-50 text-sky-800">
             น้ำ {log.waterMl.toLocaleString()} / {waterTarget.toLocaleString()} มล.
           </span>
@@ -671,9 +704,19 @@ function DailyLogContent() {
             >
               {/* Left: AI Scanner & Form */}
               <div className="lg:col-span-6 space-y-4">
-                <h3 className="text-base font-bold text-slate-900">
-                  📸 สแกนรูปอาหารด้วย AI หรือกรอกเอง
-                </h3>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-base font-bold text-slate-900">
+                    📸 สแกนรูปอาหารด้วย AI หรือกรอกเอง
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => router.push('/foods')}
+                    className="px-3 py-1.5 rounded-full bg-[#EEF4FF] hover:bg-[#DCEAFF] text-[#3563E9] text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
+                  >
+                    <ScanBarcode className="w-3.5 h-3.5" />
+                    สแกนฉลาก / คลังอาหาร
+                  </button>
+                </div>
 
                 {/* AI Camera Scanner Card */}
                 <div className="relative rounded-3xl overflow-hidden border-2 border-dashed border-emerald-400/80 bg-gradient-to-br from-emerald-50/80 to-teal-50/50 p-4">
@@ -845,6 +888,25 @@ function DailyLogContent() {
                     />
                   </div>
 
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <PastelInput
+                      label="น้ำตาล (ก.)"
+                      type="number"
+                      placeholder="0 (แนะนำ ≤ 24 ก./วัน)"
+                      value={mealSugar}
+                      onChange={setMealSugar}
+                      className="text-xs"
+                    />
+                    <PastelInput
+                      label="โซเดียม (มก.)"
+                      type="number"
+                      placeholder="0 (ไม่บังคับ)"
+                      value={mealSodium}
+                      onChange={setMealSodium}
+                      className="text-xs"
+                    />
+                  </div>
+
                   <motion.button
                     whileHover={{ scale: 1.01 }}
                     whileTap={{ scale: 0.98 }}
@@ -892,6 +954,9 @@ function DailyLogContent() {
                               proteinG: item.proteinG,
                               carbsG: item.carbsG,
                               fatG: item.fatG,
+                              sugarG: item.sugarG,
+                              sodiumMg: item.sodiumMg,
+                              fiberG: item.fiberG,
                               portion: item.portion,
                               imagePreview: item.imagePreview,
                               aiAnalyzed: item.aiAnalyzed,
@@ -908,6 +973,9 @@ function DailyLogContent() {
                                 proteinG: item.proteinG,
                                 carbsG: item.carbsG,
                                 fatG: item.fatG,
+                                sugarG: item.sugarG,
+                                sodiumMg: item.sodiumMg,
+                                fiberG: item.fiberG,
                                 portion: item.portion,
                                 mealType: item.mealType,
                                 imagePreview: item.imagePreview,
@@ -984,6 +1052,18 @@ function DailyLogContent() {
                           <p className="text-xs text-slate-500">
                             <strong className="text-slate-800">{meal.calories.toLocaleString()} kcal</strong> • P{' '}
                             {meal.proteinG}g / C {meal.carbsG}g / F {meal.fatG}g
+                            {meal.sugarG !== undefined && (
+                              <span
+                                className={`ml-1.5 font-semibold ${
+                                  meal.sugarG >= 10 ? 'text-[#C94160]' : 'text-[#6D47D8]'
+                                }`}
+                              >
+                                • น้ำตาล {meal.sugarG}g
+                              </span>
+                            )}
+                            {meal.sodiumMg !== undefined && meal.sodiumMg > 0 && (
+                              <span className="ml-1.5 text-[#B86A14]">• โซเดียม {meal.sodiumMg} มก.</span>
+                            )}
                           </p>
                         </div>
                         <button

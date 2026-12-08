@@ -77,14 +77,17 @@ export function getTotalCaloriesBurned(log?: DailyLog | null): number {
 }
 
 export function getTotalMacros(log?: DailyLog | null) {
-  if (!log) return { proteinG: 0, carbsG: 0, fatG: 0 };
+  if (!log) return { proteinG: 0, carbsG: 0, fatG: 0, sugarG: 0, sodiumMg: 0, fiberG: 0 };
   return log.meals.reduce(
     (acc, m) => ({
       proteinG: acc.proteinG + (Number(m.proteinG) || 0),
       carbsG: acc.carbsG + (Number(m.carbsG) || 0),
       fatG: acc.fatG + (Number(m.fatG) || 0),
+      sugarG: acc.sugarG + (Number(m.sugarG) || 0),
+      sodiumMg: acc.sodiumMg + (Number(m.sodiumMg) || 0),
+      fiberG: acc.fiberG + (Number(m.fiberG) || 0),
     }),
-    { proteinG: 0, carbsG: 0, fatG: 0 }
+    { proteinG: 0, carbsG: 0, fatG: 0, sugarG: 0, sodiumMg: 0, fiberG: 0 }
   );
 }
 

@@ -1,0 +1,721 @@
+'use client';
+
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { motion } from 'framer-motion';
+import {
+  Camera,
+  Sparkles,
+  Plus,
+  Trash2,
+  Search,
+  ScanBarcode,
+  AlertCircle,
+  Loader2,
+  CupSoda,
+  Utensils,
+  Cookie,
+  CheckCircle2,
+} from 'lucide-react';
+import AppShell from '@/components/AppShell';
+import PastelInput from '@/components/PastelInput';
+import PastelSelect from '@/components/PastelSelect';
+import Toast from '@/components/Toast';
+import { useAuth } from '@/context/AuthContext';
+import {
+  createFoodLibraryItemStrict,
+  deleteFoodLibraryItem,
+  getDailyLog,
+  getFoodLibrary,
+  saveDailyLog,
+  upsertFoodLibraryItem,
+} from '@/lib/storage';
+import {
+  FoodAnalysisResult,
+  FoodItemCategory,
+  MealEntry,
+  SavedFoodItem,
+} from '@/types/health';
+import {
+  compressImageFile,
+  computeImageHash,
+  generateId,
+  getTodayStr,
+  normalizeFoodKey,
+} from '@/lib/healthUtils';
+
+const CATEGORY_OPTIONS: { value: FoodItemCategory; label: string }[] = [
+  { value: 'food', label: 'อาหาร / กับข้าว' },
+  { value: 'drink', label: 'เครื่องดื่ม' },
+  { value: 'snack', label: 'ขนม / ของว่าง' },
+];
+
+const CATEGORY_BADGE: Record<FoodItemCategory, { label: string; bg: string; text: string }> = {
+  food: { label: 'อาหาร', bg: 'bg-[#EEF4FF]', text: 'text-[#3563E9]' },
+  drink: { label: 'เครื่องดื่ม', bg: 'bg-[#E3F7F4]', text: 'text-[#0E7C6B]' },
+  snack: { label: 'ขนม', bg: 'bg-[#FFF3E3]', text: 'text-[#B86A14]' },
+};
+
+export default function FoodLibraryPage() {
+  const { user } = useAuth();
+
+  const [todayStr, setTodayStr] = useState('2026-01-01');
+  const [library, setLibrary] = useState<SavedFoodItem[]>([]);
+  const [loadingList, setLoadingList] = useState(true);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filterCat, setFilterCat] = useState<'all' | FoodItemCategory>('all');
+  const [toast, setToast] = useState<{ msg: string | null; type: 'success' | 'error' | 'info' }>({
+    msg: null,
+    type: 'success',
+  });
+
+  // Form states
+  const [name, setName] = useState('');
+  const [brand, setBrand] = useState('');
+  const [itemCategory, setItemCategory] = useState<FoodItemCategory>('drink');
+  const [portion, setPortion] = useState('');
+  const [calories, setCalories] = useState('');
+  const [proteinG, setProteinG] = useState('');
+  const [carbsG, setCarbsG] = useState('');
+  const [fatG, setFatG] = useState('');
+  const [sugarG, setSugarG] = useState('');
+  const [sodiumMg, setSodiumMg] = useState('');
+  const [fiberG, setFiberG] = useState('');
+  const [labelHint, setLabelHint] = useState('');
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [photoHash, setPhotoHash] = useState<string | null>(null);
+  const [fromLabel, setFromLabel] = useState(false);
+  const [aiTip, setAiTip] = useState<string | null>(null);
+  const [scanning, setScanning] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    setTodayStr(getTodayStr());
+  }, []);
+
+  const refreshLibrary = useCallback(async () => {
+    if (!user) return;
+    setLoadingList(true);
+    try {
+      const items = await getFoodLibrary(user.uid);
+      setLibrary(items);
+    } catch {
+      // ignore
+    } finally {
+      setLoadingList(false);
+    }
+  }, [user]);
+
+  useEffect(() => {
+    refreshLibrary();
+  }, [refreshLibrary]);
+
+  // Live duplicate check against Firestore foodLibrary
+  const duplicateItem = useMemo(() => {
+    if (!name.trim()) return null;
+    const key = normalizeFoodKey(name);
+    if (!key) return null;
+    return library.find((item) => item.id === key || normalizeFoodKey(item.name) === key) || null;
+  }, [library, name]);
+
+  const filteredLibrary = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return library.filter((item) => {
+      const catMatch = filterCat === 'all' || (item.itemCategory || 'food') === filterCat;
+      const qMatch =
+        !q ||
+        item.name.toLowerCase().includes(q) ||
+        (item.brand && item.brand.toLowerCase().includes(q));
+      return catMatch && qMatch;
+    });
+  }, [library, searchQuery, filterCat]);
+
+  const handleScanLabel = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setScanning(true);
+    setAiTip(null);
+    try {
+      const { dataUrl, base64, mimeType } = await compressImageFile(file, 900, 0.84);
+      setPhotoPreview(dataUrl);
+      const hash = await computeImageHash(base64);
+      setPhotoHash(hash);
+
+      // Check if this exact label photo was already saved
+      const existingByHash = library.find((f) => f.imageHash && f.imageHash === hash);
+      if (existingByHash) {
+        setToast({
+          msg: `รูปฉลากนี้ถูกบันทึกไว้แล้วในชื่อ "${existingByHash.name}" (ไม่สามารถบันทึกซ้ำได้)`,
+          type: 'error',
+        });
+      }
+
+      const res = await fetch('/api/analyze-food', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          imageBase64: base64,
+          mimeType,
+          hint: labelHint,
+          mode: 'label',
+        }),
+      });
+      if (!res.ok) throw new Error('อ่านฉลากไม่สำเร็จ');
+      const data = (await res.json()) as FoodAnalysisResult;
+
+      setName(data.name || '');
+      setBrand(data.brand || '');
+      setItemCategory(data.itemCategory || 'drink');
+      setPortion(data.portion || '');
+      setCalories(String(data.calories ?? ''));
+      setProteinG(String(data.proteinG ?? 0));
+      setCarbsG(String(data.carbsG ?? 0));
+      setFatG(String(data.fatG ?? 0));
+      setSugarG(String(data.sugarG ?? 0));
+      setSodiumMg(String(data.sodiumMg ?? 0));
+      setFiberG(String(data.fiberG ?? 0));
+      setFromLabel(true);
+      setAiTip(
+        `${data.healthTip}${
+          data.isMock ? ' (โหมดจำลอง — ใส่ GEMINI_API_KEY ใน .env.local เพื่ออ่านฉลากจริง)' : ''
+        }`
+      );
+      setToast({
+        msg: 'AI อ่านฉลากโภชนาการเสร็จแล้ว! ตรวจสอบตัวเลขแล้วกดบันทึกลงคลังได้เลยครับ',
+        type: 'info',
+      });
+    } catch {
+      setToast({ msg: 'ไม่สามารถอ่านรูปฉลากได้ กรุณาถ่ายให้ชัดขึ้นหรือกรอกเองครับ', type: 'error' });
+    } finally {
+      setScanning(false);
+      e.target.value = '';
+    }
+  };
+
+  const resetForm = () => {
+    setName('');
+    setBrand('');
+    setPortion('');
+    setCalories('');
+    setProteinG('');
+    setCarbsG('');
+    setFatG('');
+    setSugarG('');
+    setSodiumMg('');
+    setFiberG('');
+    setLabelHint('');
+    setPhotoPreview(null);
+    setPhotoHash(null);
+    setFromLabel(false);
+    setAiTip(null);
+  };
+
+  const handleCreateItem = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) return;
+    if (!name.trim() || calories === '') {
+      setToast({ msg: 'กรุณาระบุชื่อสินค้าและพลังงาน (kcal)', type: 'error' });
+      return;
+    }
+    if (duplicateItem) {
+      setToast({
+        msg: `มี "${duplicateItem.name}" อยู่ในคลัง DB แล้ว ไม่สามารถบันทึกซ้ำได้!`,
+        type: 'error',
+      });
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const result = await createFoodLibraryItemStrict(user.uid, {
+        name: name.trim(),
+        brand: brand.trim() || undefined,
+        itemCategory,
+        calories: Math.max(0, Number(calories) || 0),
+        proteinG: Math.max(0, Number(proteinG) || 0),
+        carbsG: Math.max(0, Number(carbsG) || 0),
+        fatG: Math.max(0, Number(fatG) || 0),
+        sugarG: sugarG !== '' ? Math.max(0, Number(sugarG) || 0) : undefined,
+        sodiumMg: sodiumMg !== '' ? Math.max(0, Number(sodiumMg) || 0) : undefined,
+        fiberG: fiberG !== '' ? Math.max(0, Number(fiberG) || 0) : undefined,
+        portion: portion.trim() || undefined,
+        mealType: itemCategory === 'snack' || itemCategory === 'drink' ? 'snack' : 'lunch',
+        imagePreview: photoPreview || undefined,
+        imageHash: photoHash || undefined,
+        aiAnalyzed: fromLabel || Boolean(aiTip),
+        fromLabel,
+      });
+
+      if (!result.ok) {
+        setToast({
+          msg: `มี "${result.existing.name}" อยู่ในคลัง DB แล้ว ไม่สามารถบันทึกซ้ำได้!`,
+          type: 'error',
+        });
+        return;
+      }
+
+      setToast({
+        msg: `บันทึก "${result.item.name}" ลงคลังข้อมูล DB เรียบร้อย!`,
+        type: 'success',
+      });
+      resetForm();
+      await refreshLibrary();
+    } catch {
+      setToast({ msg: 'เกิดข้อผิดพลาดในการบันทึก กรุณาลองใหม่', type: 'error' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleLogToday = async (item: SavedFoodItem) => {
+    if (!user) return;
+    try {
+      const log = await getDailyLog(user.uid, todayStr);
+      const newMeal: MealEntry = {
+        id: generateId(),
+        name: item.name,
+        mealType: item.mealType || (item.itemCategory === 'food' ? 'lunch' : 'snack'),
+        calories: item.calories,
+        proteinG: item.proteinG,
+        carbsG: item.carbsG,
+        fatG: item.fatG,
+        sugarG: item.sugarG,
+        sodiumMg: item.sodiumMg,
+        fiberG: item.fiberG,
+        portion: item.portion,
+        imagePreview: item.imagePreview,
+        aiAnalyzed: item.aiAnalyzed,
+        createdAt: new Date().toISOString(),
+      };
+      await saveDailyLog(user.uid, { ...log, meals: [...log.meals, newMeal] });
+      await upsertFoodLibraryItem(user.uid, {
+        name: item.name,
+        brand: item.brand,
+        itemCategory: item.itemCategory,
+        calories: item.calories,
+        proteinG: item.proteinG,
+        carbsG: item.carbsG,
+        fatG: item.fatG,
+        sugarG: item.sugarG,
+        sodiumMg: item.sodiumMg,
+        fiberG: item.fiberG,
+        portion: item.portion,
+        mealType: item.mealType,
+        imagePreview: item.imagePreview,
+        imageHash: item.imageHash,
+        aiAnalyzed: item.aiAnalyzed,
+        fromLabel: item.fromLabel,
+      });
+      setToast({
+        msg: `เพิ่ม "${item.name}" (${item.calories} kcal${
+          item.sugarG !== undefined ? `, น้ำตาล ${item.sugarG}g` : ''
+        }) ลงบันทึกวันนี้แล้ว!`,
+        type: 'success',
+      });
+      await refreshLibrary();
+    } catch {
+      setToast({ msg: 'ไม่สามารถบันทึกมื้อวันนี้ได้ กรุณาลองใหม่', type: 'error' });
+    }
+  };
+
+  const handleDelete = async (item: SavedFoodItem) => {
+    if (!user) return;
+    try {
+      await deleteFoodLibraryItem(user.uid, item.id);
+      setLibrary((prev) => prev.filter((x) => x.id !== item.id));
+      setToast({ msg: `ลบ "${item.name}" ออกจากคลังแล้ว`, type: 'info' });
+    } catch {
+      setToast({ msg: 'ลบข้อมูลไม่สำเร็จ กรุณาลองใหม่', type: 'error' });
+    }
+  };
+
+  return (
+    <AppShell>
+      {/* Header */}
+      <div className="glass-card rounded-[28px] p-5 sm:p-6 mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-start gap-3.5">
+          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#4B7BF5] to-[#38B2AC] text-white flex items-center justify-center shadow-md shadow-[#4B7BF5]/20 shrink-0">
+            <ScanBarcode className="w-6 h-6" />
+          </div>
+          <div>
+            <h1 className="text-xl font-bold text-slate-900">คลังอาหาร เครื่องดื่ม &amp; สแกนฉลาก</h1>
+            <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+              ถ่ายรูปฉลากโภชนาการหรือเพิ่มข้อมูลเก็บลง DB ส่วนตัว (กันชื่อซ้ำอัตโนมัติ) พร้อมดึงไปใช้ในหน้าบันทึกประจำวันได้ทันที
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 self-start sm:self-center">
+          <span className="px-3.5 py-1.5 rounded-full bg-[#EEF4FF] text-[#3563E9] text-xs font-bold">
+            ทั้งหมด {library.length} รายการใน DB
+          </span>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        {/* Left: Label Scanner + Add Form */}
+        <div className="lg:col-span-5 space-y-4">
+          <div className="glass-card rounded-[28px] p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-bold text-slate-900">
+                🏷️ เพิ่มอาหาร/เครื่องดื่มจากฉลาก
+              </h2>
+              {fromLabel && (
+                <span className="px-2.5 py-0.5 rounded-full bg-[#E1F7EC] text-[#0F825C] text-[10px] font-bold flex items-center gap-1">
+                  <CheckCircle2 className="w-3 h-3" /> อ่านจากฉลากแล้ว
+                </span>
+              )}
+            </div>
+
+            {/* Label Scanner Box */}
+            <div className="rounded-3xl border-2 border-dashed border-[#8DB4FF] bg-gradient-to-br from-[#F1F6FF] to-[#EFFBF5] p-4 space-y-3">
+              {photoPreview && (
+                <div className="relative rounded-2xl overflow-hidden aspect-[16/10] bg-slate-900">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={photoPreview}
+                    alt="Label preview"
+                    className={`w-full h-full object-cover ${scanning ? 'opacity-60' : 'opacity-100'}`}
+                  />
+                  {scanning && (
+                    <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/40 backdrop-blur-xs text-white">
+                      <Loader2 className="w-7 h-7 animate-spin text-emerald-400 mb-1.5" />
+                      <span className="text-xs font-bold">AI กำลังอ่านค่าโภชนาการบนฉลาก...</span>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <PastelInput
+                placeholder="ระบุชื่อสินค้าเพิ่มเติม (ไม่บังคับ) เช่น นมโปรตีน Meiji รสจืด"
+                value={labelHint}
+                onChange={setLabelHint}
+                className="bg-white text-xs"
+              />
+
+              <label className="w-full py-3 rounded-full bg-gradient-to-r from-[#4B7BF5] to-[#38B2AC] text-white font-semibold text-sm shadow-lg shadow-[#4B7BF5]/20 flex items-center justify-center gap-2 cursor-pointer hover:opacity-95 transition-opacity">
+                {scanning ? <Loader2 className="w-4 h-4 animate-spin" /> : <Camera className="w-4 h-4" />}
+                {scanning ? 'กำลังอ่านฉลากโภชนาการ...' : 'ถ่ายรูป / เลือกรูปฉลากโภชนาการ'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  hidden
+                  disabled={scanning}
+                  onChange={handleScanLabel}
+                />
+              </label>
+              <p className="text-[11px] text-slate-500 text-center">
+                AI จะอ่าน แคลอรี่, โปรตีน, คาร์บ, ไขมัน, น้ำตาล และโซเดียม จากตารางข้อมูลโภชนาการให้อัตโนมัติ
+              </p>
+            </div>
+
+            {aiTip && (
+              <div className="p-3 rounded-2xl bg-[#EFFBF5] border border-[#CBEFD9] text-[#0F6E4E] text-xs flex items-start gap-2">
+                <Sparkles className="w-4 h-4 text-[#22C58B] shrink-0 mt-0.5" />
+                <div>
+                  <strong>วิเคราะห์ฉลากจาก AI:</strong> {aiTip}
+                </div>
+              </div>
+            )}
+
+            {/* Duplicate warning banner */}
+            {duplicateItem && (
+              <div className="p-3 rounded-2xl bg-[#FFF3F5] border border-[#FCD6DF] text-[#C94160] text-xs flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <div>
+                  <strong>พบชื่อซ้ำในคลัง DB!</strong> มี &ldquo;{duplicateItem.name}&rdquo; ({duplicateItem.calories} kcal
+                  {duplicateItem.sugarG !== undefined ? ` • น้ำตาล ${duplicateItem.sugarG}g` : ''}) อยู่แล้ว
+                  ไม่สามารถบันทึกซ้ำได้ กรุณาเปลี่ยนชื่อ (เช่น ระบุรสชาติ/ขนาด) หรือใช้รายการเดิมทางขวาครับ
+                </div>
+              </div>
+            )}
+
+            {/* Form */}
+            <form onSubmit={handleCreateItem} className="space-y-3">
+              <PastelInput
+                label="ชื่ออาหาร / เครื่องดื่ม *"
+                required
+                placeholder="เช่น นมโปรตีน Meiji สูตรไม่เติมน้ำตาล"
+                value={name}
+                onChange={setName}
+              />
+
+              <div className="grid grid-cols-2 gap-3">
+                <PastelInput
+                  label="ยี่ห้อ / แบรนด์"
+                  placeholder="เช่น Meiji, 7-Select"
+                  value={brand}
+                  onChange={setBrand}
+                />
+                <PastelSelect
+                  label="ประเภทสินค้า"
+                  value={itemCategory}
+                  onChange={(v) => setItemCategory(v as FoodItemCategory)}
+                  options={CATEGORY_OPTIONS}
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <PastelInput
+                  label="พลังงาน (kcal) *"
+                  type="number"
+                  required
+                  placeholder="เช่น 190"
+                  value={calories}
+                  onChange={setCalories}
+                />
+                <PastelInput
+                  label="หนึ่งหน่วยบริโภค"
+                  placeholder="เช่น 1 ขวด (350 มล.)"
+                  value={portion}
+                  onChange={setPortion}
+                />
+              </div>
+
+              <div className="grid grid-cols-3 gap-2.5">
+                <PastelInput
+                  label="โปรตีน (ก.)"
+                  type="number"
+                  placeholder="0"
+                  value={proteinG}
+                  onChange={setProteinG}
+                  className="text-xs"
+                />
+                <PastelInput
+                  label="คาร์บ (ก.)"
+                  type="number"
+                  placeholder="0"
+                  value={carbsG}
+                  onChange={setCarbsG}
+                  className="text-xs"
+                />
+                <PastelInput
+                  label="ไขมัน (ก.)"
+                  type="number"
+                  placeholder="0"
+                  value={fatG}
+                  onChange={setFatG}
+                  className="text-xs"
+                />
+              </div>
+
+              <div className="grid grid-cols-3 gap-2.5">
+                <PastelInput
+                  label="น้ำตาล (ก.)"
+                  type="number"
+                  placeholder="0"
+                  value={sugarG}
+                  onChange={setSugarG}
+                  className="text-xs"
+                />
+                <PastelInput
+                  label="โซเดียม (มก.)"
+                  type="number"
+                  placeholder="0"
+                  value={sodiumMg}
+                  onChange={setSodiumMg}
+                  className="text-xs"
+                />
+                <PastelInput
+                  label="ใยอาหาร (ก.)"
+                  type="number"
+                  placeholder="0"
+                  value={fiberG}
+                  onChange={setFiberG}
+                  className="text-xs"
+                />
+              </div>
+
+              <div className="p-2.5 rounded-2xl bg-[#F6F9FF] border border-[#E6EEFF] text-[11px] text-slate-500">
+                💡 เกณฑ์องค์การอนามัยโลก (WHO): ควรรับน้ำตาลไม่เกิน <strong className="text-slate-700">24 ก./วัน</strong> (6 ช้อนชา) และโซเดียมไม่เกิน <strong className="text-slate-700">2,000 มก./วัน</strong>
+              </div>
+
+              <motion.button
+                whileHover={{ scale: duplicateItem ? 1 : 1.01 }}
+                whileTap={{ scale: duplicateItem ? 1 : 0.98 }}
+                type="submit"
+                disabled={saving || Boolean(duplicateItem)}
+                className={`w-full py-3 rounded-full font-semibold text-sm flex items-center justify-center gap-1.5 transition-all ${
+                  duplicateItem
+                    ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                    : 'bg-gradient-to-r from-[#4B7BF5] to-[#6FA0FF] text-white shadow-lg shadow-[#4B7BF5]/25 cursor-pointer'
+                }`}
+              >
+                {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
+                {duplicateItem ? 'ชื่อซ้ำในคลังแล้ว (บันทึกไม่ได้)' : 'บันทึกข้อมูลลงคลัง DB'}
+              </motion.button>
+            </form>
+          </div>
+        </div>
+
+        {/* Right: Saved Food & Drink Library */}
+        <div className="lg:col-span-7">
+          <div className="glass-card rounded-[28px] p-5 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <h2 className="text-base font-bold text-slate-900">
+                📦 รายการในคลัง DB ของคุณ ({filteredLibrary.length})
+              </h2>
+              <div className="w-full sm:w-60">
+                <PastelInput
+                  placeholder="ค้นหาชื่อสินค้า หรือ ยี่ห้อ..."
+                  value={searchQuery}
+                  onChange={setSearchQuery}
+                  leftIcon={<Search className="w-4 h-4" />}
+                  className="text-xs"
+                />
+              </div>
+            </div>
+
+            {/* Category Filter Pills */}
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  { id: 'all', label: 'ทั้งหมด', icon: null },
+                  { id: 'food', label: 'อาหาร', icon: Utensils },
+                  { id: 'drink', label: 'เครื่องดื่ม', icon: CupSoda },
+                  { id: 'snack', label: 'ขนม', icon: Cookie },
+                ] as const
+              ).map((cat) => {
+                const Icon = cat.icon;
+                const active = filterCat === cat.id;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setFilterCat(cat.id)}
+                    className={`px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
+                      active
+                        ? 'bg-[#4B7BF5] text-white shadow-sm shadow-[#4B7BF5]/25'
+                        : 'bg-[#F1F6FF] text-slate-600 hover:bg-[#E4EEFF]'
+                    }`}
+                  >
+                    {Icon && <Icon className="w-3.5 h-3.5" />}
+                    {cat.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* List */}
+            {loadingList ? (
+              <div className="py-12 flex flex-col items-center justify-center text-slate-400 text-xs gap-2">
+                <Loader2 className="w-6 h-6 animate-spin text-[#4B7BF5]" />
+                กำลังโหลดคลังอาหารจาก DB...
+              </div>
+            ) : filteredLibrary.length === 0 ? (
+              <div className="py-12 px-4 rounded-3xl bg-[#F6F9FF] border border-dashed border-[#D3E3FF] text-center space-y-2">
+                <ScanBarcode className="w-9 h-9 text-[#8DB4FF] mx-auto" />
+                <p className="text-sm font-bold text-slate-700">ยังไม่มีรายการในหมวดนี้</p>
+                <p className="text-xs text-slate-500">
+                  ถ่ายรูปฉลากเครื่องดื่ม ขนม หรืออาหารทางซ้าย เพื่อเก็บเข้าคลังข้อมูลส่วนตัวได้เลยครับ
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {filteredLibrary.map((item) => {
+                  const cat = CATEGORY_BADGE[item.itemCategory || 'food'];
+                  const highSugar = (item.sugarG || 0) >= 10;
+                  return (
+                    <motion.div
+                      key={item.id}
+                      layout
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      className="p-4 rounded-2xl bg-white border border-[#E6EEFF] shadow-xs hover:border-[#BFD5FF] transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div className="flex items-start gap-3 min-w-0">
+                        {item.imagePreview ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={item.imagePreview}
+                            alt={item.name}
+                            className="w-14 h-14 rounded-2xl object-cover shrink-0 border border-[#E6EEFF]"
+                          />
+                        ) : (
+                          <div className="w-14 h-14 rounded-2xl bg-[#F1F6FF] text-[#4B7BF5] flex items-center justify-center shrink-0">
+                            {item.itemCategory === 'drink' ? (
+                              <CupSoda className="w-6 h-6" />
+                            ) : item.itemCategory === 'snack' ? (
+                              <Cookie className="w-6 h-6" />
+                            ) : (
+                              <Utensils className="w-6 h-6" />
+                            )}
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${cat.bg} ${cat.text}`}>
+                              {cat.label}
+                            </span>
+                            {item.fromLabel && (
+                              <span className="px-2 py-0.5 rounded-full bg-[#E1F7EC] text-[#0F825C] text-[10px] font-bold">
+                                ฉลากโภชนาการ
+                              </span>
+                            )}
+                            {item.brand && (
+                              <span className="text-[11px] font-medium text-slate-400">• {item.brand}</span>
+                            )}
+                          </div>
+                          <p className="text-sm font-bold text-slate-900 truncate">{item.name}</p>
+                          <p className="text-xs text-slate-500 mt-0.5">
+                            <strong className="text-[#4B7BF5]">{item.calories} kcal</strong>
+                            {item.portion ? ` (${item.portion})` : ''} • P {item.proteinG}g / C {item.carbsG}g / F {item.fatG}g
+                          </p>
+                          <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                            {item.sugarG !== undefined && (
+                              <span
+                                className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${
+                                  highSugar
+                                    ? 'bg-[#FFF3F5] text-[#C94160] border border-[#FCD6DF]'
+                                    : 'bg-[#F5F1FF] text-[#6D47D8]'
+                                }`}
+                              >
+                                น้ำตาล {item.sugarG}g {highSugar ? '⚠️' : ''}
+                              </span>
+                            )}
+                            {item.sodiumMg !== undefined && item.sodiumMg > 0 && (
+                              <span className="px-2 py-0.5 rounded-lg bg-[#FFF8EA] text-[#B86A14] text-[10px] font-bold">
+                                โซเดียม {item.sodiumMg} มก.
+                              </span>
+                            )}
+                            {item.fiberG !== undefined && item.fiberG > 0 && (
+                              <span className="px-2 py-0.5 rounded-lg bg-[#EFFBF5] text-[#0F825C] text-[10px] font-bold">
+                                ใยอาหาร {item.fiberG}g
+                              </span>
+                            )}
+                            {item.useCount > 0 && (
+                              <span className="text-[10px] text-slate-400">ใช้แล้ว {item.useCount} ครั้ง</span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 self-end sm:self-center shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleLogToday(item)}
+                          className="px-3 py-2 rounded-xl bg-[#EEF4FF] hover:bg-[#DCEAFF] text-[#3563E9] text-xs font-bold flex items-center gap-1 cursor-pointer transition-colors"
+                        >
+                          <Plus className="w-3.5 h-3.5" /> บันทึกวันนี้
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(item)}
+                          aria-label={`ลบ ${item.name}`}
+                          className="p-2 rounded-xl hover:bg-rose-50 text-slate-400 hover:text-rose-500 cursor-pointer transition-colors"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </motion.div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <Toast message={toast.msg} type={toast.type} onClose={() => setToast({ ...toast, msg: null })} />
+    </AppShell>
+  );
+}

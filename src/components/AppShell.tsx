@@ -15,6 +15,7 @@ import {
   Camera,
   Dumbbell,
   X,
+  ScanBarcode,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { getDailyLog } from '@/lib/storage';
@@ -27,6 +28,7 @@ import BrandLogo, { BrandMark } from '@/components/BrandLogo';
 const NAV_ITEMS = [
   { label: 'หน้าหลัก & ปฏิทิน', shortLabel: 'หน้าหลัก', path: '/dashboard', icon: CalendarDays },
   { label: 'บันทึกรายวัน', shortLabel: 'บันทึก', path: '/daily', icon: NotebookPen },
+  { label: 'คลังอาหาร & ฉลาก', shortLabel: 'คลังอาหาร', path: '/foods', icon: ScanBarcode },
   { label: 'ร่างกาย & รายเดือน', shortLabel: 'สรุปผล', path: '/progress', icon: TrendingUp },
   { label: 'ตั้งค่า & แจ้งเตือน', shortLabel: 'ตั้งค่า', path: '/settings', icon: Settings },
 ];
@@ -363,7 +365,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Mobile Floating White Pill Bottom Navigation */}
       <nav className="md:hidden fixed bottom-3 inset-x-3 z-30 bg-white/95 backdrop-blur-2xl rounded-full px-2 py-2 shadow-[0_12px_32px_rgba(75,123,245,0.16)] border border-[#E2ECFF]">
-        <div className="grid grid-cols-4 gap-1">
+        <div className="grid grid-cols-5 gap-0.5">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active =

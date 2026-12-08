@@ -170,3 +170,37 @@ export async function upsertFoodLibraryItem(
   await setDoc(ref, item, { merge: true });
   return item;
 }
+
+/**
+ * Strict creation for the Food & Drink Label Library (/foods):
+ * Rejects duplicates if a food with the same normalized name already exists in Firestore.
+ */
+export async function createFoodLibraryItemStrict(
+  uid: string,
+  input: Omit<SavedFoodItem, 'id' | 'useCount' | 'lastUsedAt'>
+): Promise<{ ok: true; item: SavedFoodItem } | { ok: false; existing: SavedFoodItem }> {
+  const firestore = ensureDb();
+  const id = normalizeFoodKey(input.name);
+  const ref = doc(firestore, 'users', uid, 'foodLibrary', id);
+  const existingSnap = await getDoc(ref);
+
+  if (existingSnap.exists()) {
+    return { ok: false, existing: existingSnap.data() as SavedFoodItem };
+  }
+
+  const item = stripUndefined<SavedFoodItem>({
+    ...input,
+    id,
+    useCount: 0,
+    lastUsedAt: new Date().toISOString(),
+  });
+
+  await setDoc(ref, item);
+  return { ok: true, item };
+}
+
+export async function deleteFoodLibraryItem(uid: string, itemId: string): Promise<void> {
+  const firestore = ensureDb();
+  const ref = doc(firestore, 'users', uid, 'foodLibrary', itemId);
+  await deleteDoc(ref);
+}
