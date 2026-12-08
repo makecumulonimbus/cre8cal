@@ -18,6 +18,8 @@ import {
   Droplets,
   Dumbbell,
   Utensils,
+  Camera,
+  Loader2,
 } from 'lucide-react';
 import AppShell from '@/components/AppShell';
 import PastelInput from '@/components/PastelInput';
@@ -25,9 +27,15 @@ import PastelModal, { scrollToInvalidField } from '@/components/PastelModal';
 import PastelNumberPicker from '@/components/PastelNumberPicker';
 import PastelSelect from '@/components/PastelSelect';
 import Toast from '@/components/Toast';
+import UserAvatar, { PRESET_AVATARS } from '@/components/UserAvatar';
 import { useAuth } from '@/context/AuthContext';
 import { ActivityLevel, Gender, HealthGoal, UserProfile } from '@/types/health';
-import { calculateBMI, calculateRecommendedCalories, getBMICategory } from '@/lib/healthUtils';
+import {
+  calculateBMI,
+  calculateRecommendedCalories,
+  compressImageFile,
+  getBMICategory,
+} from '@/lib/healthUtils';
 
 const GENDER_LABEL: Record<Gender, string> = {
   male: 'ชาย',
@@ -57,6 +65,7 @@ export default function SettingsPage() {
   const [form, setForm] = useState<UserProfile | null>(null);
   const [draft, setDraft] = useState<UserProfile | null>(null);
   const [activeModal, setActiveModal] = useState<EditModal>(null);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [profileErrors, setProfileErrors] = useState<{ displayName?: string; age?: string }>({});
   const [newTime, setNewTime] = useState('20:30');
   const [notifPermission, setNotifPermission] = useState<string>('default');
@@ -97,6 +106,22 @@ export default function SettingsPage() {
     setDraft({ ...form });
     setProfileErrors({});
     setActiveModal(which);
+  };
+
+  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !draft) return;
+    setUploadingAvatar(true);
+    try {
+      const { dataUrl } = await compressImageFile(file, 256, 0.8);
+      setDraft({ ...draft, photoURL: dataUrl });
+      setToast({ msg: 'อัปโหลดรูปโปรไฟล์เรียบร้อย กดบันทึกเพื่อยืนยันครับ', type: 'info' });
+    } catch {
+      setToast({ msg: 'ไม่สามารถอ่านรูปภาพได้ กรุณาลองใหม่อีกครั้ง', type: 'error' });
+    } finally {
+      setUploadingAvatar(false);
+      e.target.value = '';
+    }
   };
 
   const handleSaveProfileModal = async (e: React.FormEvent) => {
@@ -201,13 +226,11 @@ export default function SettingsPage() {
           {/* Card 1: Personal Profile Summary */}
           <section className="glass-card rounded-[28px] p-5 space-y-4">
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-2xl bg-[#EEF4FF] text-[#4B7BF5] flex items-center justify-center">
-                  <User className="w-4 h-4" />
-                </div>
+              <div className="flex items-center gap-3">
+                <UserAvatar photoURL={form.photoURL} name={form.displayName} size="md" />
                 <div>
                   <h2 className="text-base font-bold text-slate-900 leading-tight">ข้อมูลส่วนตัว &amp; ร่างกาย</h2>
-                  <p className="text-[11px] text-slate-400">{form.displayName}</p>
+                  <p className="text-xs text-slate-500">{form.displayName}</p>
                 </div>
               </div>
               <button
@@ -438,6 +461,68 @@ export default function SettingsPage() {
       >
         {draft && (
           <form onSubmit={handleSaveProfileModal} noValidate className="space-y-4">
+            {/* Avatar Picker: Custom Upload + 8 Soft-Pastel Presets */}
+            <div className="p-4 rounded-2xl bg-[#F6F9FF] border border-[#DCEAFF] space-y-3">
+              <div className="flex items-center gap-3.5">
+                <UserAvatar photoURL={draft.photoURL} name={draft.displayName} size="lg" />
+                <div className="flex-1 min-w-0 space-y-1.5">
+                  <p className="text-xs font-bold text-slate-800">รูปโปรไฟล์ / Avatar</p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="px-3 py-1.5 rounded-full bg-[#4B7BF5] hover:bg-[#3B68E0] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors">
+                      {uploadingAvatar ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Camera className="w-3.5 h-3.5" />
+                      )}
+                      {uploadingAvatar ? 'กำลังย่อรูป...' : 'อัปโหลดรูปเอง'}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        hidden
+                        disabled={uploadingAvatar}
+                        onChange={handleAvatarUpload}
+                      />
+                    </label>
+                    {draft.photoURL && (
+                      <button
+                        type="button"
+                        onClick={() => setDraft({ ...draft, photoURL: undefined })}
+                        className="px-2.5 py-1.5 rounded-full bg-white hover:bg-slate-100 border border-[#DCEAFF] text-slate-500 text-[11px] font-semibold cursor-pointer"
+                      >
+                        ใช้ตัวอักษรย่อ
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <p className="text-[11px] font-semibold text-slate-500 mb-2">หรือเลือก Avatar พาสเทล:</p>
+                <div className="grid grid-cols-4 gap-2">
+                  {PRESET_AVATARS.map((preset) => {
+                    const selected = draft.photoURL === preset.id;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => setDraft({ ...draft, photoURL: preset.id })}
+                        className={`p-2 rounded-2xl flex flex-col items-center gap-1 transition-all cursor-pointer border ${
+                          selected
+                            ? 'bg-[#EEF4FF] border-[#4B7BF5] ring-2 ring-[#4B7BF5]/20'
+                            : 'bg-white border-[#E6EEFF] hover:border-[#BFD5FF]'
+                        }`}
+                      >
+                        <UserAvatar photoURL={preset.id} name={preset.label} size="sm" />
+                        <span className="text-[10px] font-semibold text-slate-600 truncate max-w-full">
+                          {preset.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
             <PastelInput
               id="settings-display-name"
               label="ชื่อที่ใช้แสดง *"

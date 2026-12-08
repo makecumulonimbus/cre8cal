@@ -19,6 +19,7 @@ import {
 import AppShell from '@/components/AppShell';
 import CalorieRingCard from '@/components/CalorieRingCard';
 import HealthPlanDiagram from '@/components/HealthPlanDiagram';
+import UserAvatar from '@/components/UserAvatar';
 import { useAuth } from '@/context/AuthContext';
 import { getAllDailyLogs } from '@/lib/storage';
 import { DailyLog } from '@/types/health';
@@ -145,11 +146,10 @@ export default function CalendarHomePage() {
       {/* ==================== COMPACT PASTEL GREETING BAR ==================== */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
         <div className="flex items-center gap-3">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/images/chibi-avo.jpg"
-            alt="Chibi Avo — Cre8Cal Mascot"
-            className="w-12 h-12 rounded-2xl object-cover shadow-sm border-2 border-white shrink-0"
+          <UserAvatar
+            photoURL={user?.photoURL || 'preset:avo'}
+            name={user?.displayName}
+            size="md"
           />
           <div>
             <h1 className="text-xl sm:text-2xl font-bold text-slate-800 tracking-tight flex items-center gap-1.5">

@@ -24,6 +24,7 @@ import QuickLogFab from '@/components/QuickLogFab';
 import Toast from '@/components/Toast';
 import Footer from '@/components/Footer';
 import BrandLogo, { BrandMark } from '@/components/BrandLogo';
+import UserAvatar from '@/components/UserAvatar';
 
 const NAV_ITEMS = [
   { label: 'หน้าหลัก & ปฏิทิน', shortLabel: 'หน้าหลัก', path: '/dashboard', icon: CalendarDays },
@@ -203,9 +204,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         {/* User Footer Card (Soft Pastel) */}
         <div className="space-y-2.5">
           <div className="flex items-center gap-3 p-3 rounded-2xl bg-[#F1F6FF] border border-[#E0ECFF]">
-            <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#4B7BF5] to-[#7AA5FF] flex items-center justify-center font-bold text-white shrink-0 shadow-sm">
-              {user.displayName?.charAt(0)?.toUpperCase() || 'U'}
-            </div>
+            <button
+              type="button"
+              onClick={() => router.push('/settings')}
+              className="shrink-0 cursor-pointer hover:opacity-90 transition-opacity"
+              title="แก้ไขโปรไฟล์"
+            >
+              <UserAvatar photoURL={user.photoURL} name={user.displayName} size="sm" />
+            </button>
             <div className="min-w-0 flex-1">
               <p className="text-sm font-bold text-slate-800 truncate">{user.displayName}</p>
               <p className="text-[11px] font-medium text-[#4B7BF5] truncate">
@@ -230,6 +236,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           <BrandLogo className="text-lg" />
         </button>
         <div ref={notiRef} className="relative flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => router.push('/settings')}
+            aria-label="โปรไฟล์"
+            className="cursor-pointer"
+          >
+            <UserAvatar photoURL={user.photoURL} name={user.displayName} size="xs" />
+          </button>
           <button
             type="button"
             onClick={() => setNotiOpen((o) => !o)}
