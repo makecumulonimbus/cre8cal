@@ -1,6 +1,6 @@
 'use client';
 
-import React, { Suspense, useCallback, useEffect, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -163,6 +163,18 @@ function DailyLogContent() {
   // Personal Food Library from Firestore (DB cache + autocomplete)
   const [foodLibrary, setFoodLibrary] = useState<SavedFoodItem[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
+  const foodComboRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!showSuggestions) return;
+    const handleOutside = (e: PointerEvent) => {
+      if (foodComboRef.current && !foodComboRef.current.contains(e.target as Node)) {
+        setShowSuggestions(false);
+      }
+    };
+    document.addEventListener('pointerdown', handleOutside);
+    return () => document.removeEventListener('pointerdown', handleOutside);
+  }, [showSuggestions]);
 
   // Exercise
   const [exName, setExName] = useState('');
@@ -722,32 +734,35 @@ function DailyLogContent() {
 
                 <form onSubmit={handleAddMeal} className="space-y-3.5">
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <div className="sm:col-span-2 relative">
+                    <div ref={foodComboRef} className="sm:col-span-2 relative">
                       <PastelInput
                         label="ชื่อเมนูอาหาร *"
                         required
                         placeholder="เช่น ข้าวอกไก่ย่าง (แตะเพื่อเลือกจาก DB)"
                         value={mealName}
                         onFocus={() => setShowSuggestions(true)}
-                        onBlur={() => setTimeout(() => setShowSuggestions(false), 180)}
                         onChange={(v) => {
                           setMealName(v);
                           setShowSuggestions(true);
                         }}
                       />
                       {showSuggestions && matchingLibraryFoods.length > 0 && (
-                        <div className="absolute left-0 right-0 mt-1.5 z-40 rounded-2xl bg-white/95 backdrop-blur-xl border border-[#DCEAFF] shadow-xl overflow-hidden max-h-64 overflow-y-auto">
-                          <div className="px-3 py-1.5 bg-[#EEF4FF] text-[10px] font-bold text-[#3563E9]">
-                            ⚡ เลือกเมนูเพื่อเติมแคลอรี่อัตโนมัติ (จาก DB ของคุณ &amp; เมนูแนะนำ)
+                        <div className="absolute left-0 right-0 mt-1.5 z-40 rounded-2xl bg-white/95 backdrop-blur-xl border border-[#DCEAFF] shadow-xl overflow-hidden max-h-64 overflow-y-auto overscroll-contain touch-pan-y">
+                          <div className="sticky top-0 z-10 px-3 py-1.5 bg-[#EEF4FF] text-[10px] font-bold text-[#3563E9] flex items-center justify-between">
+                            <span>⚡ เลือกเมนูเพื่อเติมแคลอรี่อัตโนมัติ</span>
+                            <button
+                              type="button"
+                              onClick={() => setShowSuggestions(false)}
+                              className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                            >
+                              ปิด
+                            </button>
                           </div>
                           {matchingLibraryFoods.map((item) => (
                             <button
                               key={item.id}
                               type="button"
-                              onPointerDown={(e) => {
-                                e.preventDefault();
-                                applySavedFoodToForm(item);
-                              }}
+                              onClick={() => applySavedFoodToForm(item)}
                               className="w-full text-left px-3.5 py-2.5 hover:bg-[#F6F9FF] active:bg-[#EEF4FF] border-t border-[#F1F5FD] flex items-center justify-between gap-2 cursor-pointer"
                             >
                               <div className="min-w-0">
