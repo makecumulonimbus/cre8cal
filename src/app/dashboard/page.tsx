@@ -7,7 +7,6 @@ import {
   ChevronLeft,
   ChevronRight,
   CheckCircle2,
-  Flame,
   Droplets,
   Dumbbell,
   Utensils,
@@ -28,12 +27,11 @@ import {
   formatThaiDate,
   formatThaiMonthYear,
   getCalendarCells,
+  getDailyGoalStatus,
   getMonthKey,
   getTodayStr,
   getTotalCaloriesBurned,
-  getTotalCaloriesIn,
   isDayComplete,
-  isDayFullyCompleted,
 } from '@/lib/healthUtils';
 
 export default function CalendarHomePage() {
@@ -66,13 +64,13 @@ export default function CalendarHomePage() {
   const selectedLog = logsByDate[selectedDate];
   const calTarget = user?.dailyCalorieTarget || 2000;
 
-  const streak = useMemo(() => calculateStreak(logsByDate, todayStr), [logsByDate, todayStr]);
+  const streak = useMemo(() => calculateStreak(logsByDate, todayStr, user), [logsByDate, todayStr, user]);
 
   const monthlyCompletedCount = useMemo(() => {
     return Object.entries(logsByDate).filter(
-      ([date, log]) => date.startsWith(monthKey) && isDayComplete(log)
+      ([date, log]) => date.startsWith(monthKey) && isDayComplete(log, user)
     ).length;
-  }, [logsByDate, monthKey]);
+  }, [logsByDate, monthKey, user]);
 
   const handlePrevMonth = () => {
     if (viewMonth === 0) {
@@ -99,10 +97,11 @@ export default function CalendarHomePage() {
     setSelectedDate(todayStr);
   };
 
-  const selectedCalIn = getTotalCaloriesIn(selectedLog);
+  const selectedGoal = getDailyGoalStatus(selectedLog, user);
+  const selectedCalIn = selectedGoal.calIn;
   const selectedCalBurned = getTotalCaloriesBurned(selectedLog);
-  const selectedOver = selectedCalIn > calTarget;
-  const selectedComplete = isDayComplete(selectedLog);
+  const selectedOver = selectedGoal.calOver;
+  const selectedComplete = selectedGoal.allDone;
 
   // Direct quick-action buttons bound to the SELECTED calendar date
   const selectedDateActions = [
@@ -225,14 +224,12 @@ export default function CalendarHomePage() {
 
           <div className="grid grid-cols-7 gap-1 sm:gap-2">
             {cells.map((dateStr, idx) => {
-              if (!dateStr) return <div key={`e-${idx}`} className="h-12 sm:h-[72px]" />;
+              if (!dateStr) return <div key={`e-${idx}`} className="h-[52px] sm:h-[74px]" />;
 
               const dayNum = Number(dateStr.split('-')[2]);
               const log = logsByDate[dateStr];
-              const complete = isDayComplete(log);
-              const fullAi = isDayFullyCompleted(log);
-              const calIn = getTotalCaloriesIn(log);
-              const isOver = calIn > calTarget;
+              const g = getDailyGoalStatus(log, user);
+              const hasAnyLog = g.calIn > 0 || g.exerciseMin > 0 || g.isRestDay || g.waterMl > 0;
               const isToday = dateStr === todayStr;
               const isSelected = dateStr === selectedDate;
 
@@ -242,58 +239,82 @@ export default function CalendarHomePage() {
                   whileHover={{ scale: 1.04 }}
                   whileTap={{ scale: 0.94 }}
                   onClick={() => setSelectedDate(dateStr)}
-                  className={`w-full min-w-0 h-12 sm:h-[72px] p-1 sm:p-2 rounded-xl sm:rounded-2xl flex flex-col justify-between items-center transition-all cursor-pointer border overflow-hidden ${
+                  className={`w-full min-w-0 h-[52px] sm:h-[74px] p-1 sm:p-2 rounded-xl sm:rounded-2xl flex flex-col justify-between items-center transition-all cursor-pointer border overflow-hidden ${
                     isSelected
                       ? 'bg-[#E5F0FF] border-[#4B7BF5] ring-2 ring-[#4B7BF5]/25 shadow-sm'
                       : isToday
                       ? 'bg-[#FDF8EE] border-[#F0B85A]'
-                      : complete
-                      ? 'bg-[#EFFBF5] border-[#CBEFD9] hover:border-[#4B7BF5]'
+                      : g.allDone
+                      ? 'bg-[#EFFBF5] border-[#CBEFD9] hover:border-[#22C58B]'
                       : 'bg-[#FAFBFD] border-[#EDF2FA] hover:border-[#BFD6FF]'
                   }`}
                 >
                   <div className="w-full flex items-center justify-between">
                     <span
-                      className={`text-[11px] sm:text-xs font-bold ${
+                      className={`text-[11px] sm:text-xs font-bold leading-none ${
                         isToday ? 'text-[#9A641A]' : isSelected ? 'text-[#3563E9]' : 'text-slate-700'
                       }`}
                     >
                       {dayNum}
                     </span>
-                    {complete && (
-                      <CheckCircle2
-                        className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${
-                          fullAi ? 'text-[#22C58B]' : 'text-[#4B7BF5]'
-                        }`}
-                      />
+                    {g.allDone && (
+                      <CheckCircle2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#22C58B] shrink-0" />
                     )}
                   </div>
 
-                  {calIn > 0 ? (
+                  {/* Desktop compact kcal badge */}
+                  {g.calIn > 0 && (
                     <span
-                      className={`text-[9px] sm:text-[10px] font-bold px-1.5 py-0.5 rounded-full truncate max-w-full ${
-                        isOver ? 'bg-[#FFE7EC] text-[#C94160]' : 'bg-[#E5F0FF] text-[#3B68D8]'
+                      className={`hidden sm:inline-block text-[10px] font-bold px-1.5 py-0.5 rounded-full truncate max-w-full leading-none ${
+                        g.calOver ? 'bg-[#FFE7EC] text-[#C94160]' : 'bg-[#E5F0FF] text-[#3B68D8]'
                       }`}
                     >
-                      {calIn.toLocaleString()}
+                      {g.calIn.toLocaleString()}
                     </span>
+                  )}
+
+                  {/* 3-Goal Micro-Dots (Food / Exercise / Water) — Super clean on Mobile & Desktop */}
+                  {hasAnyLog ? (
+                    <div className="flex items-center justify-center gap-1 pb-0.5" title="อาหาร / ออกกำลังกาย / น้ำดื่ม">
+                      <span
+                        className={`w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full ${
+                          g.calOver ? 'bg-rose-500' : g.foodOk ? 'bg-emerald-500' : 'bg-slate-200'
+                        }`}
+                      />
+                      <span
+                        className={`w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full ${
+                          g.exerciseOk ? 'bg-amber-400' : 'bg-slate-200'
+                        }`}
+                      />
+                      <span
+                        className={`w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full ${
+                          g.waterOk ? 'bg-sky-400' : 'bg-slate-200'
+                        }`}
+                      />
+                    </div>
                   ) : (
-                    <span className="h-3.5" />
+                    <span className="h-2" />
                   )}
                 </motion.button>
               );
             })}
           </div>
 
-          <div className="flex flex-wrap items-center gap-4 mt-4 pt-3.5 border-t border-[#EDF2FA] text-[11px] text-slate-500">
-            <span className="flex items-center gap-1.5">
-              <CheckCircle2 className="w-3.5 h-3.5 text-[#22C58B]" /> ทำครบ + AI สรุปแล้ว
+          <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 mt-4 pt-3.5 border-t border-[#EDF2FA] text-[11px] text-slate-500">
+            <span className="flex items-center gap-1">
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#22C58B]" /> ครบ 3 เป้า
             </span>
-            <span className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-rose-400" /> แคลเกินเป้า
+            <span className="flex items-center gap-1">
+              <span className="w-2 h-2 rounded-full bg-emerald-500" /> อาหาร ≥ ขั้นต่ำ
             </span>
-            <span className="flex items-center gap-1.5">
-              <span className="w-3 h-3 rounded border-2 border-[#F0B85A]" /> วันนี้
+            <span className="flex items-center gap-1">
+              <span className="w-2 h-2 rounded-full bg-amber-400" /> ออกกำลังกาย
+            </span>
+            <span className="flex items-center gap-1">
+              <span className="w-2 h-2 rounded-full bg-sky-400" /> น้ำดื่ม
+            </span>
+            <span className="flex items-center gap-1">
+              <span className="w-2 h-2 rounded-full bg-rose-500" /> แคลเกิน Max
             </span>
           </div>
         </motion.div>
@@ -314,40 +335,131 @@ export default function CalendarHomePage() {
             </div>
             <span
               className={`px-3 py-1 rounded-full text-xs font-semibold flex items-center gap-1 ${
-                selectedComplete ? 'bg-[#E1F7EC] text-[#0F825C]' : 'bg-slate-100 text-slate-500'
+                selectedComplete ? 'bg-[#E1F7EC] text-[#0F825C]' : 'bg-[#EEF4FF] text-[#3B68D8]'
               }`}
             >
               {selectedComplete && <CheckCircle2 className="w-3.5 h-3.5" />}
-              {selectedComplete ? 'เช็กอินครบ ✓' : 'ยังไม่ครบ'}
+              {selectedComplete ? 'ครบ 3 เป้า ✓' : `${selectedGoal.completedCount}/3 เป้าขั้นต่ำ`}
             </span>
           </div>
 
-          {/* Calorie Bar for Selected Date */}
-          <div className="p-3.5 rounded-2xl bg-[#F6F9FF] border border-[#E6EEFF] mb-4">
-            <div className="flex justify-between items-center text-xs mb-1.5">
-              <span className="font-semibold text-slate-600 flex items-center gap-1">
-                <Flame className="w-3.5 h-3.5 text-[#4B7BF5]" /> พลังงานรับเข้า
-              </span>
-              <span className={`font-bold ${selectedOver ? 'text-[#C94160]' : 'text-[#3B68D8]'}`}>
-                {selectedCalIn.toLocaleString()} / {calTarget.toLocaleString()} kcal
-              </span>
-            </div>
-            <div className="h-2.5 w-full rounded-full bg-white overflow-hidden mb-1.5">
-              <div
-                style={{ width: `${Math.min(100, (selectedCalIn / calTarget) * 100)}%` }}
-                className={`h-full rounded-full transition-all duration-500 ${
-                  selectedOver ? 'bg-rose-400' : 'bg-[#4B7BF5]'
+          {/* 3-Goal Minimum Checklist (Food / Exercise / Water) */}
+          <div className="space-y-2 mb-4">
+            <button
+              type="button"
+              onClick={() => router.push(`/daily?date=${selectedDate}&tab=0`)}
+              className={`w-full p-2.5 rounded-2xl border flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
+                selectedGoal.calOver
+                  ? 'bg-[#FFF3F5] border-[#FCD6DF]'
+                  : selectedGoal.foodOk
+                  ? 'bg-[#EFFBF5] border-[#CBEFD9]'
+                  : 'bg-[#F6F9FF] border-[#E6EEFF] hover:bg-[#EEF4FF]'
+              }`}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div
+                  className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                    selectedGoal.calOver
+                      ? 'bg-[#FFE1E8] text-[#C94160]'
+                      : selectedGoal.foodOk
+                      ? 'bg-[#D7F5E5] text-[#0F825C]'
+                      : 'bg-[#DCEAFF] text-[#4B7BF5]'
+                  }`}
+                >
+                  <Utensils className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-slate-800">อาหาร (ขั้นต่ำ {selectedGoal.minCal.toLocaleString()}–{selectedGoal.maxCal.toLocaleString()} kcal)</p>
+                  <p className="text-[11px] text-slate-500 truncate">
+                    กินแล้ว {selectedGoal.calIn.toLocaleString()} kcal
+                    {selectedCalBurned > 0 ? ` • เผาผลาญ -${selectedCalBurned}` : ''}
+                  </p>
+                </div>
+              </div>
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 flex items-center gap-1 ${
+                  selectedGoal.calOver
+                    ? 'bg-rose-100 text-rose-700'
+                    : selectedGoal.foodOk
+                    ? 'bg-emerald-100 text-emerald-700'
+                    : 'bg-white text-slate-500 border border-slate-200'
                 }`}
-              />
-            </div>
-            <div className="flex justify-between text-[11px] text-slate-500">
-              <span>เผาผลาญ: {selectedCalBurned.toLocaleString()} kcal</span>
-              <span className={selectedOver ? 'text-[#C94160] font-semibold' : 'text-[#0F825C] font-semibold'}>
-                {selectedOver
-                  ? `เกินเป้า ${(selectedCalIn - calTarget).toLocaleString()} kcal`
-                  : `เหลือ ${(calTarget - selectedCalIn).toLocaleString()} kcal`}
+              >
+                {selectedGoal.calOver ? 'เกิน Max' : selectedGoal.foodOk ? '✓ ผ่าน' : 'ยังไม่ถึง'}
               </span>
-            </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => router.push(`/daily?date=${selectedDate}&tab=1`)}
+              className={`w-full p-2.5 rounded-2xl border flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
+                selectedGoal.exerciseOk
+                  ? 'bg-[#FFF9ED] border-[#F8DFB1]'
+                  : 'bg-[#F6F9FF] border-[#E6EEFF] hover:bg-[#EEF4FF]'
+              }`}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div
+                  className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                    selectedGoal.exerciseOk ? 'bg-[#FDE4B4] text-[#B86A14]' : 'bg-[#F7E8CC]/70 text-[#B87D28]'
+                  }`}
+                >
+                  <Dumbbell className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-slate-800">ออกกำลังกาย (ขั้นต่ำ {selectedGoal.minExerciseMin} นาที)</p>
+                  <p className="text-[11px] text-slate-500 truncate">
+                    {selectedGoal.isRestDay
+                      ? 'บันทึกเป็นวันพักผ่อนแล้ว'
+                      : `ทำแล้ว ${selectedGoal.exerciseMin} นาที`}
+                  </p>
+                </div>
+              </div>
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                  selectedGoal.exerciseOk
+                    ? 'bg-amber-100 text-amber-800'
+                    : 'bg-white text-slate-500 border border-slate-200'
+                }`}
+              >
+                {selectedGoal.exerciseOk ? '✓ ผ่าน' : 'ยังไม่ถึง'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => router.push(`/daily?date=${selectedDate}&tab=2`)}
+              className={`w-full p-2.5 rounded-2xl border flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
+                selectedGoal.waterOk
+                  ? 'bg-[#ECFAFF] border-[#C7ECFF]'
+                  : 'bg-[#F6F9FF] border-[#E6EEFF] hover:bg-[#EEF4FF]'
+              }`}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div
+                  className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                    selectedGoal.waterOk ? 'bg-[#CFEFFF] text-[#0B77B5]' : 'bg-[#E2F4FF] text-[#0EA5E9]'
+                  }`}
+                >
+                  <Droplets className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-slate-800">ดื่มน้ำ (ขั้นต่ำ {selectedGoal.minWaterMl.toLocaleString()} มล.)</p>
+                  <p className="text-[11px] text-slate-500 truncate">
+                    ดื่มแล้ว {selectedGoal.waterMl.toLocaleString()} มล.
+                  </p>
+                </div>
+              </div>
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                  selectedGoal.waterOk
+                    ? 'bg-sky-100 text-sky-800'
+                    : 'bg-white text-slate-500 border border-slate-200'
+                }`}
+              >
+                {selectedGoal.waterOk ? '✓ ผ่าน' : 'ยังไม่ถึง'}
+              </span>
+            </button>
           </div>
 
           {/* 4 Pastel Quick-Action Tiles for THIS Selected Date */}

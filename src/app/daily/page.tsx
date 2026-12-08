@@ -49,11 +49,11 @@ import {
   formatDateKey,
   formatThaiDate,
   generateId,
+  getDailyGoalStatus,
   getTodayStr,
   getTotalCaloriesBurned,
   getTotalCaloriesIn,
   getTotalMacros,
-  isDayComplete,
   normalizeFoodKey,
   parseDateKey,
 } from '@/lib/healthUtils';
@@ -565,8 +565,9 @@ function DailyLogContent() {
   const calIn = getTotalCaloriesIn(log);
   const calBurned = getTotalCaloriesBurned(log);
   const macros = getTotalMacros(log);
-  const isOver = calIn > calTarget;
-  const complete = isDayComplete(log);
+  const goalStatus = getDailyGoalStatus(log, user);
+  const isOver = goalStatus.calOver;
+  const complete = goalStatus.allDone;
 
   return (
     <AppShell>
@@ -607,11 +608,11 @@ function DailyLogContent() {
           )}
           <span
             className={`px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1 ${
-              complete ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500'
+              complete ? 'bg-emerald-100 text-emerald-800' : 'bg-[#EEF4FF] text-[#3563E9]'
             }`}
           >
             {complete && <CheckCircle2 className="w-3.5 h-3.5" />}
-            {complete ? 'เช็กอินครบ ✓' : 'ยังบันทึกไม่ครบ'}
+            {complete ? 'ครบ 3 เป้า ✓' : `${goalStatus.completedCount}/3 เป้าขั้นต่ำ`}
           </span>
         </div>
       </div>
@@ -687,6 +688,48 @@ function DailyLogContent() {
           <span className="px-2.5 py-1 rounded-xl bg-sky-50 text-sky-800">
             น้ำ {log.waterMl.toLocaleString()} / {waterTarget.toLocaleString()} มล.
           </span>
+        </div>
+
+        {/* 3 Minimum Daily Goals Checklist Strip */}
+        <div className="mt-3 pt-3 border-t border-slate-100 grid grid-cols-3 gap-2">
+          <div
+            className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1 text-center ${
+              goalStatus.calOver
+                ? 'bg-[#FFF3F5] text-[#C94160]'
+                : goalStatus.foodOk
+                ? 'bg-[#EFFBF5] text-[#0F825C]'
+                : 'bg-slate-50 text-slate-500'
+            }`}
+          >
+            <Utensils className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">
+              {goalStatus.calOver
+                ? 'แคลเกิน Max'
+                : goalStatus.foodOk
+                ? 'อาหาร ✓'
+                : `≥${goalStatus.minCal.toLocaleString()} kcal`}
+            </span>
+          </div>
+          <div
+            className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1 text-center ${
+              goalStatus.exerciseOk ? 'bg-[#FFF8EA] text-[#B86A14]' : 'bg-slate-50 text-slate-500'
+            }`}
+          >
+            <Dumbbell className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">
+              {goalStatus.exerciseOk ? 'ออกกำลัง ✓' : `≥${goalStatus.minExerciseMin} น.`}
+            </span>
+          </div>
+          <div
+            className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1 text-center ${
+              goalStatus.waterOk ? 'bg-[#ECFAFF] text-[#0B77B5]' : 'bg-slate-50 text-slate-500'
+            }`}
+          >
+            <Droplets className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">
+              {goalStatus.waterOk ? 'น้ำดื่ม ✓' : `≥${goalStatus.minWaterMl.toLocaleString()} มล.`}
+            </span>
+          </div>
         </div>
       </div>
 

@@ -231,6 +231,50 @@ export default function SettingsPage() {
             />
           </div>
 
+          {/* Minimum 3-Goal Thresholds for Calendar Checkmark */}
+          <div className="p-4 rounded-2xl bg-[#F6F9FF] border border-[#DCEAFF] space-y-3">
+            <div>
+              <h3 className="text-xs font-bold text-[#3563E9]">
+                🎯 เกณฑ์ขั้นต่ำ 3 อย่างต่อวัน (ถึงครบขึ้นเช็กถูก ✓ บนปฏิทิน)
+              </h3>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                ไม่ต้องกินเต็ม Max ก็ผ่านได้ แค่กินถึงขั้นต่ำ ไม่เกิน Max + ออกกำลังกายถึงขั้นต่ำ (หรือวันพัก) + ดื่มน้ำถึงขั้นต่ำ
+              </p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <PastelNumberPicker
+                label="อาหารขั้นต่ำ"
+                unit="kcal"
+                min={600}
+                max={2500}
+                step={50}
+                showSlider={false}
+                value={form.minCaloriesTarget ?? 1200}
+                onChange={(v) => setForm({ ...form, minCaloriesTarget: Number(v) })}
+              />
+              <PastelNumberPicker
+                label="ออกกำลังขั้นต่ำ"
+                unit="นาที"
+                min={5}
+                max={120}
+                step={5}
+                showSlider={false}
+                value={form.minExerciseMinutes ?? 20}
+                onChange={(v) => setForm({ ...form, minExerciseMinutes: Number(v) })}
+              />
+              <PastelNumberPicker
+                label="น้ำดื่มขั้นต่ำ"
+                unit="มล."
+                min={500}
+                max={4000}
+                step={250}
+                showSlider={false}
+                value={form.minWaterTargetMl ?? 1500}
+                onChange={(v) => setForm({ ...form, minWaterTargetMl: Number(v) })}
+              />
+            </div>
+          </div>
+
           <motion.button
             whileHover={{ scale: 1.01 }}
             whileTap={{ scale: 0.98 }}

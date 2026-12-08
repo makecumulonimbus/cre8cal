@@ -42,6 +42,9 @@ export interface UserProfile {
   healthConditions?: string;
   dailyCalorieTarget: number;
   dailyWaterTargetMl: number; // default 2000 ml (8 glasses)
+  minCaloriesTarget?: number; // ขั้นต่ำแคลอรี่ต่อวัน (default 1200 kcal)
+  minExerciseMinutes?: number; // ขั้นต่ำออกกำลังกายต่อวัน (default 20 นาที)
+  minWaterTargetMl?: number; // ขั้นต่ำดื่มน้ำต่อวัน (default 1500 มล.)
   onboardingCompleted?: boolean;
   aiHealthPlan?: AIHealthPlan;
   reminders: ReminderSettings;

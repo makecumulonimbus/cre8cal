@@ -76,6 +76,11 @@ export function getTotalCaloriesBurned(log?: DailyLog | null): number {
   return log.exercises.reduce((sum, e) => sum + (Number(e.caloriesBurned) || 0), 0);
 }
 
+export function getTotalExerciseMinutes(log?: DailyLog | null): number {
+  if (!log) return 0;
+  return log.exercises.reduce((sum, e) => sum + (Number(e.durationMinutes) || 0), 0);
+}
+
 export function getTotalMacros(log?: DailyLog | null) {
   if (!log) return { proteinG: 0, carbsG: 0, fatG: 0, sugarG: 0, sodiumMg: 0, fiberG: 0 };
   return log.meals.reduce(
@@ -91,37 +96,108 @@ export function getTotalMacros(log?: DailyLog | null) {
   );
 }
 
+export interface DailyGoalTargets {
+  dailyCalorieTarget?: number;
+  dailyWaterTargetMl?: number;
+  minCaloriesTarget?: number;
+  minExerciseMinutes?: number;
+  minWaterTargetMl?: number;
+}
+
+export interface DailyGoalStatus {
+  calIn: number;
+  minCal: number;
+  maxCal: number;
+  foodOk: boolean;
+  calOver: boolean;
+  exerciseMin: number;
+  minExerciseMin: number;
+  isRestDay: boolean;
+  exerciseOk: boolean;
+  waterMl: number;
+  minWaterMl: number;
+  waterOk: boolean;
+  completedCount: number;
+  allDone: boolean;
+}
+
+/**
+ * ประเมินเป้าหมายขั้นต่ำ 3 อย่างต่อวัน:
+ * 1. อาหาร: กินถึงขั้นต่ำที่กำหนด และไม่เกิน Max แคลอรี่ (ไม่ต้องกินเต็ม Max ก็ผ่าน!)
+ * 2. ออกกำลังกาย: ถึงนาทีขั้นต่ำที่กำหนด หรือบันทึกเป็นวันพักผ่อน (Rest Day)
+ * 3. ดื่มน้ำ: ถึงปริมาณขั้นต่ำที่กำหนด
+ */
+export function getDailyGoalStatus(
+  log?: DailyLog | null,
+  targets?: DailyGoalTargets | null
+): DailyGoalStatus {
+  const maxCal = targets?.dailyCalorieTarget || 2000;
+  const minCal = targets?.minCaloriesTarget ?? Math.min(1200, Math.round((maxCal * 0.6) / 50) * 50);
+  const minExerciseMin = targets?.minExerciseMinutes ?? 20;
+  const minWaterMl =
+    targets?.minWaterTargetMl ??
+    Math.min(1500, targets?.dailyWaterTargetMl || 2000);
+
+  const calIn = getTotalCaloriesIn(log);
+  const exerciseMin = getTotalExerciseMinutes(log);
+  const isRestDay = Boolean(log?.restDayNote);
+  const waterMl = log?.waterMl || 0;
+
+  const calOver = calIn > maxCal;
+  const foodOk = calIn >= minCal && !calOver;
+  const exerciseOk = exerciseMin >= minExerciseMin || isRestDay;
+  const waterOk = waterMl >= minWaterMl;
+  const completedCount = (foodOk ? 1 : 0) + (exerciseOk ? 1 : 0) + (waterOk ? 1 : 0);
+
+  return {
+    calIn,
+    minCal,
+    maxCal,
+    foodOk,
+    calOver,
+    exerciseMin,
+    minExerciseMin,
+    isRestDay,
+    exerciseOk,
+    waterMl,
+    minWaterMl,
+    waterOk,
+    completedCount,
+    allDone: completedCount === 3,
+  };
+}
+
 /**
  * วันที่ถือว่า "ทำครบ" (ขึ้นเครื่องหมายถูก ✓ บนปฏิทิน):
- * - บันทึกอาหารอย่างน้อย 1 มื้อ
- * - และมีการสรุปรายวันด้วย AI หรือบันทึกการออกกำลังกายแล้ว
+ * ทำครบทั้ง 3 เป้าขั้นต่ำ (อาหาร + ออกกำลังกาย/พักผ่อน + ดื่มน้ำ)
  */
-export function isDayComplete(log?: DailyLog | null): boolean {
+export function isDayComplete(log?: DailyLog | null, targets?: DailyGoalTargets | null): boolean {
   if (!log) return false;
-  const hasFood = log.meals.length > 0;
-  const hasSummary = Boolean(log.aiSummary);
-  const hasExerciseLogged = log.exercises.length > 0 || Boolean(log.restDayNote);
-  return hasFood && (hasSummary || hasExerciseLogged);
+  return getDailyGoalStatus(log, targets).allDone;
 }
 
-export function isDayFullyCompleted(log?: DailyLog | null): boolean {
+export function isDayFullyCompleted(log?: DailyLog | null, targets?: DailyGoalTargets | null): boolean {
   if (!log) return false;
-  return log.meals.length > 0 && Boolean(log.aiSummary);
+  return isDayComplete(log, targets) && Boolean(log.aiSummary);
 }
 
-export function calculateStreak(logsByDate: Record<string, DailyLog>, baseDateStr?: string): number {
+export function calculateStreak(
+  logsByDate: Record<string, DailyLog>,
+  baseDateStr?: string,
+  targets?: DailyGoalTargets | null
+): number {
   let streak = 0;
   const cursor = baseDateStr ? parseDateKey(baseDateStr) : new Date();
 
   // If today isn't complete yet, start checking from yesterday
   const todayStr = formatDateKey(cursor);
-  if (!isDayComplete(logsByDate[todayStr])) {
+  if (!isDayComplete(logsByDate[todayStr], targets)) {
     cursor.setDate(cursor.getDate() - 1);
   }
 
   while (true) {
     const key = formatDateKey(cursor);
-    if (isDayComplete(logsByDate[key])) {
+    if (isDayComplete(logsByDate[key], targets)) {
       streak++;
       cursor.setDate(cursor.getDate() - 1);
     } else {
