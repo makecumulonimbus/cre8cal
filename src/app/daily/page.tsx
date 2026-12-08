@@ -535,8 +535,15 @@ function DailyLogContent() {
     );
   };
 
+  const hasAnyDailyData =
+    log.meals.length > 0 ||
+    log.exercises.length > 0 ||
+    Boolean(log.restDayNote) ||
+    log.waterMl > 0 ||
+    Boolean(log.sleepHours);
+
   const handleGenerateSummary = async () => {
-    if (!user) return;
+    if (!user || !hasAnyDailyData) return;
     setGeneratingSummary(true);
     try {
       const res = await fetch('/api/daily-summary', {
@@ -792,21 +799,47 @@ function DailyLogContent() {
         </motion.button>
 
         <motion.button
-          whileHover={{ y: -2 }}
-          whileTap={{ scale: 0.97 }}
+          whileHover={hasAnyDailyData || log.aiSummary ? { y: -2 } : undefined}
+          whileTap={hasAnyDailyData || log.aiSummary ? { scale: 0.97 } : undefined}
           type="button"
-          disabled={generatingSummary}
-          onClick={handleGenerateSummary}
-          className="p-3.5 rounded-2xl bg-[#F3EEFF] hover:bg-[#EAE0FF] border border-[#DDD0FF] text-slate-900 flex items-center gap-3 text-left cursor-pointer transition-colors disabled:opacity-60"
+          disabled={generatingSummary || (!hasAnyDailyData && !log.aiSummary)}
+          onClick={() => {
+            if (log.aiSummary) {
+              aiSummarySectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              return;
+            }
+            handleGenerateSummary();
+          }}
+          className={`p-3.5 rounded-2xl border flex items-center gap-3 text-left transition-colors ${
+            !hasAnyDailyData && !log.aiSummary
+              ? 'bg-slate-100/80 border-slate-200 text-slate-400 cursor-not-allowed opacity-70'
+              : 'bg-[#F3EEFF] hover:bg-[#EAE0FF] border-[#DDD0FF] text-slate-900 cursor-pointer disabled:opacity-60'
+          }`}
         >
-          <div className="w-10 h-10 rounded-xl bg-[#E1D4FF] text-[#6D47D8] flex items-center justify-center shrink-0">
+          <div
+            className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+              !hasAnyDailyData && !log.aiSummary
+                ? 'bg-slate-200/80 text-slate-400'
+                : 'bg-[#E1D4FF] text-[#6D47D8]'
+            }`}
+          >
             {generatingSummary ? <Loader2 className="w-5 h-5 animate-spin" /> : <Sparkles className="w-5 h-5" />}
           </div>
           <div className="min-w-0">
             <p className="text-xs sm:text-sm font-bold leading-tight truncate">
-              {generatingSummary ? 'AI กำลังสรุป...' : log.aiSummary ? 'AI สรุปแล้ว ✓' : '✨ AI สรุปวันนี้'}
+              {generatingSummary
+                ? 'AI กำลังสรุป...'
+                : log.aiSummary
+                ? 'AI สรุปแล้ว ✓'
+                : '✨ AI สรุปวันนี้'}
             </p>
-            <p className="text-[10px] text-slate-500 truncate">รับคะแนน &amp; เช็กถูก</p>
+            <p className="text-[10px] text-slate-500 truncate">
+              {!hasAnyDailyData && !log.aiSummary
+                ? 'กรอกข้อมูลก่อนสรุป'
+                : log.aiSummary
+                ? 'แตะเพื่อเลื่อนดูผล'
+                : 'วิเคราะห์สุขภาพวันนี้'}
+            </p>
           </div>
         </motion.button>
       </div>
@@ -1194,14 +1227,24 @@ function DailyLogContent() {
             </div>
           </div>
           <motion.button
-            whileHover={{ scale: 1.03 }}
-            whileTap={{ scale: 0.96 }}
-            disabled={generatingSummary}
+            whileHover={hasAnyDailyData ? { scale: 1.03 } : undefined}
+            whileTap={hasAnyDailyData ? { scale: 0.96 } : undefined}
+            disabled={generatingSummary || !hasAnyDailyData}
             onClick={handleGenerateSummary}
-            className="px-5 py-3 rounded-full bg-gradient-to-r from-[#4B7BF5] to-[#6FA0FF] text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-[#4B7BF5]/25 cursor-pointer disabled:opacity-60 shrink-0"
+            className={`px-5 py-3 rounded-full font-bold text-sm flex items-center justify-center gap-2 shrink-0 transition-all ${
+              !hasAnyDailyData
+                ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                : 'bg-gradient-to-r from-[#4B7BF5] to-[#6FA0FF] text-white shadow-lg shadow-[#4B7BF5]/25 cursor-pointer disabled:opacity-60'
+            }`}
           >
             {generatingSummary ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-            {generatingSummary ? 'AI กำลังสรุป...' : log.aiSummary ? 'สรุปใหม่อีกครั้ง' : 'ให้ AI สรุปผลวันนี้'}
+            {!hasAnyDailyData
+              ? 'กรอกข้อมูลก่อนสรุป'
+              : generatingSummary
+              ? 'AI กำลังสรุป...'
+              : log.aiSummary
+              ? 'สรุปใหม่อีกครั้ง'
+              : 'ให้ AI สรุปผลวันนี้'}
           </motion.button>
         </div>
 
