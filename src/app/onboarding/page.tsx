@@ -468,25 +468,25 @@ export default function OnboardingPage() {
                   </div>
                 )}
 
-                <div className="flex flex-col-reverse sm:flex-row sm:justify-between sm:items-center gap-2.5 pt-2">
+                <div className="flex items-center justify-between gap-3 pt-2">
                   {user.onboardingCompleted ? (
                     <button
                       type="button"
                       onClick={() => router.push('/dashboard')}
-                      className="w-full sm:w-auto px-5 py-3 rounded-full bg-[#F1F6FF] hover:bg-[#DCEAFF] text-[#3563E9] text-sm font-semibold whitespace-nowrap cursor-pointer"
+                      className="px-5 py-3 rounded-full bg-[#F1F6FF] hover:bg-[#DCEAFF] text-[#3563E9] text-sm font-semibold whitespace-nowrap cursor-pointer"
                     >
-                      ยกเลิก / กลับหน้าหลัก
+                      ยกเลิก
                     </button>
                   ) : (
-                    <div className="hidden sm:block" />
+                    <div />
                   )}
                   <motion.button
                     whileHover={{ scale: 1.02 }}
                     whileTap={{ scale: 0.97 }}
                     onClick={handleNext}
-                    className="w-full sm:w-auto px-6 py-3.5 rounded-full bg-gradient-to-r from-[#4B7BF5] to-[#6FA0FF] text-white font-semibold text-sm shadow-lg shadow-[#4B7BF5]/25 flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
+                    className="px-6 py-3 rounded-full bg-gradient-to-r from-[#4B7BF5] to-[#6FA0FF] text-white font-semibold text-sm shadow-lg shadow-[#4B7BF5]/25 flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
                   >
-                    ถัดไป: ตั้งเป้าหมาย
+                    ถัดไป
                     <ArrowRight className="w-4 h-4 shrink-0" />
                   </motion.button>
                 </div>
