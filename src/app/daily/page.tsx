@@ -655,12 +655,13 @@ function DailyLogContent() {
                   </div>
                 )}
 
-                <form onSubmit={handleAddMeal} className="space-y-3">
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <form onSubmit={handleAddMeal} className="space-y-3.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div className="sm:col-span-2 relative">
                       <PastelInput
+                        label="ชื่อเมนูอาหาร *"
                         required
-                        placeholder="ชื่อเมนูอาหาร (พิมพ์ค้นหาจากคลังเดิมใน DB ได้)"
+                        placeholder="เช่น ข้าวอกไก่ย่าง (แตะเพื่อเลือกจาก DB)"
                         value={mealName}
                         onFocus={() => setShowSuggestions(true)}
                         onBlur={() => setTimeout(() => setShowSuggestions(false), 180)}
@@ -710,6 +711,7 @@ function DailyLogContent() {
                       )}
                     </div>
                     <PastelSelect
+                      label="มื้ออาหาร"
                       value={mealType}
                       onChange={(v) => setMealType(v as MealType)}
                       options={Object.entries(MEAL_TYPE_LABELS).map(([k, v]) => ({
@@ -719,16 +721,18 @@ function DailyLogContent() {
                     />
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-2 gap-3">
                     <PastelInput
+                      label="แคลอรี่ (kcal) *"
                       type="number"
                       required
-                      placeholder="แคลอรี่ (kcal)"
+                      placeholder="เช่น 450"
                       value={mealCalories}
                       onChange={setMealCalories}
                     />
                     <PastelInput
-                      placeholder="ปริมาณ เช่น 1 จาน"
+                      label="ปริมาณ"
+                      placeholder="เช่น 1 จาน / 1 ชาม"
                       value={mealPortion}
                       onChange={setMealPortion}
                     />
@@ -736,22 +740,25 @@ function DailyLogContent() {
 
                   <div className="grid grid-cols-3 gap-2.5">
                     <PastelInput
+                      label="โปรตีน (ก.)"
                       type="number"
-                      placeholder="โปรตีน (g)"
+                      placeholder="0"
                       value={mealProtein}
                       onChange={setMealProtein}
                       className="text-xs"
                     />
                     <PastelInput
+                      label="คาร์บ (ก.)"
                       type="number"
-                      placeholder="คาร์บ (g)"
+                      placeholder="0"
                       value={mealCarbs}
                       onChange={setMealCarbs}
                       className="text-xs"
                     />
                     <PastelInput
+                      label="ไขมัน (ก.)"
                       type="number"
-                      placeholder="ไขมัน (g)"
+                      placeholder="0"
                       value={mealFat}
                       onChange={setMealFat}
                       className="text-xs"
@@ -957,64 +964,68 @@ function DailyLogContent() {
                     วันนี้บันทึกเป็น <strong>{log.restDayNote}</strong> แล้ว — การพักฟื้นกล้ามเนื้อก็สำคัญไม่แพ้การฝึกครับ!
                   </div>
                 ) : (
-                  <form onSubmit={handleAddExercise} className="space-y-3">
-                    <input
-                      type="text"
+                  <form onSubmit={handleAddExercise} className="space-y-3.5">
+                    <PastelInput
+                      label="ชื่อการออกกำลังกาย *"
                       required
-                      placeholder="ชื่อการออกกำลังกาย เช่น เวทช่วงบน, วิ่งลู่"
+                      placeholder="เช่น เวทช่วงบน, วิ่งลู่, โยคะ"
                       value={exName}
-                      onChange={(e) => setExName(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-sm outline-none focus:border-emerald-500"
+                      onChange={setExName}
                     />
-                    <div className="grid grid-cols-2 gap-2.5">
+                    <div className="grid grid-cols-2 gap-3">
                       <PastelSelect
+                        label="ประเภทการออกกำลังกาย"
                         value={exCategory}
                         onChange={setExCategory}
                         options={WORKOUT_CATEGORIES.map((c) => ({ value: c, label: c }))}
                       />
-                      <input
+                      <PastelInput
+                        label="จำนวนท่า (กี่ท่า)"
                         type="number"
-                        placeholder="จำนวนท่า (กี่ท่า)"
+                        placeholder="เช่น 5"
                         value={exCount}
-                        onChange={(e) => setExCount(e.target.value)}
-                        className="px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-sm outline-none focus:border-emerald-500"
+                        onChange={setExCount}
                       />
                     </div>
-                    <div className="grid grid-cols-2 gap-2.5">
-                      <input
-                        type="text"
-                        placeholder="เซ็ต เช่น 4 เซ็ต x 12 ครั้ง"
+                    <div className="grid grid-cols-2 gap-3">
+                      <PastelInput
+                        label="จำนวนเซ็ต / รายละเอียด"
+                        placeholder="เช่น 3 เซ็ต x 12 ครั้ง"
                         value={exSets}
-                        onChange={(e) => setExSets(e.target.value)}
-                        className="px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-sm outline-none focus:border-emerald-500"
+                        onChange={setExSets}
                       />
-                      <input
+                      <PastelInput
+                        label="ระยะเวลา (นาที)"
                         type="number"
-                        placeholder="ระยะเวลา (นาที)"
+                        placeholder="เช่น 30"
                         value={exDuration}
-                        onChange={(e) => setExDuration(e.target.value)}
-                        className="px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-sm outline-none focus:border-emerald-500"
+                        onChange={setExDuration}
                       />
                     </div>
-                    <input
+                    <PastelInput
+                      label="แคลอรี่ที่เผาผลาญโดยประมาณ (kcal)"
                       type="number"
-                      placeholder="แคลอรี่เผาผลาญ (kcal)"
+                      placeholder="เช่น 220"
                       value={exCalories}
-                      onChange={(e) => setExCalories(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-sm outline-none focus:border-emerald-500"
+                      onChange={setExCalories}
                     />
-                    <textarea
-                      rows={2}
-                      placeholder="โน้ตเพิ่มเติม (ไม่บังคับ)"
-                      value={exNotes}
-                      onChange={(e) => setExNotes(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-sm outline-none focus:border-emerald-500"
-                    />
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-500 mb-1.5">
+                        โน้ตเพิ่มเติม (ไม่บังคับ)
+                      </label>
+                      <textarea
+                        rows={2}
+                        placeholder="เช่น เพิ่มน้ำหนักดัมเบลได้ 2 กก."
+                        value={exNotes}
+                        onChange={(e) => setExNotes(e.target.value)}
+                        className="w-full px-3.5 py-2.5 rounded-2xl bg-[#F6F9FF] border border-[#DCEAFF] focus:border-[#4B7BF5] focus:bg-white text-sm outline-none transition-all"
+                      />
+                    </div>
                     <motion.button
                       whileHover={{ scale: 1.01 }}
                       whileTap={{ scale: 0.98 }}
                       type="submit"
-                      className="w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-semibold text-sm flex items-center justify-center gap-1.5 shadow-lg shadow-emerald-500/25 cursor-pointer"
+                      className="w-full py-3.5 rounded-full bg-gradient-to-r from-[#4B7BF5] to-[#6FA0FF] text-white font-semibold text-sm flex items-center justify-center gap-1.5 shadow-lg shadow-[#4B7BF5]/25 cursor-pointer"
                     >
                       <Plus className="w-4 h-4" /> บันทึกการออกกำลังกาย
                     </motion.button>

@@ -538,49 +538,55 @@ export default function ProgressPage() {
 
           <PastelDatePicker value={mDate} onChange={setMDate} label="วันที่ชั่ง / วัดสัดส่วน" />
 
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-2 gap-3">
             <PastelInput
+              label="น้ำหนัก (กก.) *"
               type="number"
               step="0.1"
               required
-              placeholder="น้ำหนัก (กก.)"
+              placeholder="เช่น 68.5"
               value={weightKg}
               onChange={setWeightKg}
             />
             <PastelInput
+              label="ส่วนสูง (ซม.) *"
               type="number"
               step="0.5"
               required
-              placeholder="ส่วนสูง (ซม.)"
+              placeholder="เช่น 170"
               value={heightCm}
               onChange={setHeightCm}
             />
           </div>
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-2 gap-3">
             <PastelInput
+              label="ไขมัน (%)"
               type="number"
               step="0.1"
-              placeholder="ไขมัน (%)"
+              placeholder="เช่น 20.5"
               value={bodyFat}
               onChange={setBodyFat}
             />
             <PastelInput
+              label="กล้ามเนื้อ (กก.)"
               type="number"
               step="0.1"
-              placeholder="กล้ามเนื้อ (กก.)"
+              placeholder="เช่น 54.0"
               value={muscleMass}
               onChange={setMuscleMass}
             />
           </div>
           <PastelInput
+            label="รอบเอว (ซม.)"
             type="number"
             step="0.1"
-            placeholder="รอบเอว (ซม.)"
+            placeholder="เช่น 82"
             value={waistCm}
             onChange={setWaistCm}
           />
           <PastelInput
-            placeholder="บันทึกเพิ่มเติม เช่น วัดตอนเช้า"
+            label="บันทึกเพิ่มเติม"
+            placeholder="เช่น วัดตอนเช้าหลังตื่นนอน"
             value={notes}
             onChange={setNotes}
           />
