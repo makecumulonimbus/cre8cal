@@ -73,6 +73,39 @@ const WORKOUT_CATEGORIES = [
   'กีฬาอื่นๆ',
 ];
 
+const CATEGORY_MET: Record<string, { light: number; moderate: number; hard: number }> = {
+  เวทเทรนนิ่ง: { light: 3.5, moderate: 5.0, hard: 6.5 },
+  'คาร์ดิโอ / วิ่ง': { light: 6.0, moderate: 8.0, hard: 10.5 },
+  HIIT: { light: 7.0, moderate: 9.0, hard: 11.0 },
+  'โยคะ / พิลาทิส': { light: 2.5, moderate: 3.2, hard: 4.2 },
+  เดินเร็ว: { light: 3.0, moderate: 4.0, hard: 5.0 },
+  ปั่นจักรยาน: { light: 4.5, moderate: 6.8, hard: 9.0 },
+  ว่ายน้ำ: { light: 5.5, moderate: 7.0, hard: 9.5 },
+  กีฬาอื่นๆ: { light: 4.0, moderate: 5.5, hard: 7.5 },
+};
+
+const EXERCISE_MOVES_BY_CATEGORY: Record<string, string[]> = {
+  เวทเทรนนิ่ง: [
+    'วิดพื้น (Push-up)',
+    'สควอท (Squat)',
+    'แพลงก์ (Plank)',
+    'อก (Bench Press)',
+    'หลัง (Lat Pull-down)',
+    'ไหล่ (Shoulder Press)',
+    'หน้าแขน (Bicep Curl)',
+    'หลังแขน (Tricep)',
+    'ลันจ์ (Lunge)',
+    'หน้าท้อง (Abs)',
+  ],
+  'คาร์ดิโอ / วิ่ง': ['วิ่งลู่', 'วิ่งโซน 2', 'วิ่งสวนสาธารณะ', 'เดินชัน (Incline Walk)', 'กระโดดเชือก'],
+  HIIT: ['Burpees', 'Jumping Jacks', 'Mountain Climbers', 'High Knees', 'Jump Squat'],
+  'โยคะ / พิลาทิส': ['ยืดเหยียดทั่วตัว', 'Sun Salutation', 'Core Pilates', 'คลายกล้ามเนื้อหลัง'],
+  เดินเร็ว: ['เดินเร็วกลางแจ้ง', 'เดินลู่วิ่ง', 'เดินหลังอาหาร'],
+  ปั่นจักรยาน: ['ปั่นจักรยานฟิตเนส', 'ปั่นกลางแจ้ง', 'Spinning Class'],
+  ว่ายน้ำ: ['ฟรีสไตล์', 'ท่ากบ', 'ว่ายผ่อนคลาย'],
+  กีฬาอื่นๆ: ['แบดมินตัน', 'บาสเกตบอล', 'ฟุตบอล', 'เทนนิส', 'มวยไทย'],
+};
+
 const MOOD_OPTIONS: { value: DailyLog['mood']; label: string }[] = [
   { value: 'great', label: '😄 สดชื่นมาก' },
   { value: 'good', label: '🙂 อารมณ์ดี' },
@@ -134,11 +167,41 @@ function DailyLogContent() {
   // Exercise
   const [exName, setExName] = useState('');
   const [exCategory, setExCategory] = useState(WORKOUT_CATEGORIES[0]);
+  const [exIntensity, setExIntensity] = useState<'light' | 'moderate' | 'hard'>('moderate');
+  const [selectedMoves, setSelectedMoves] = useState<string[]>([]);
   const [exCount, setExCount] = useState('5');
   const [exSets, setExSets] = useState('3 เซ็ต x 12 ครั้ง');
   const [exDuration, setExDuration] = useState('30');
   const [exCalories, setExCalories] = useState('220');
   const [exNotes, setExNotes] = useState('');
+
+  // Auto-estimate calories burned using MET formula whenever category, intensity, or duration changes
+  const estimateWorkoutCalories = useCallback(
+    (cat: string, intensity: 'light' | 'moderate' | 'hard', durationMin: number) => {
+      const weight = user?.weightKg || 65;
+      const met = (CATEGORY_MET[cat] || CATEGORY_MET['กีฬาอื่นๆ'])[intensity];
+      const kcal = Math.round((met * weight * Math.max(1, durationMin)) / 60);
+      return String(Math.max(10, Math.round(kcal / 5) * 5));
+    },
+    [user?.weightKg]
+  );
+
+  useEffect(() => {
+    setExCalories(estimateWorkoutCalories(exCategory, exIntensity, Number(exDuration) || 30));
+  }, [exCategory, exIntensity, exDuration, estimateWorkoutCalories]);
+
+  const toggleExerciseMove = (move: string) => {
+    setSelectedMoves((prev) => {
+      const next = prev.includes(move) ? prev.filter((m) => m !== move) : [...prev, move];
+      if (next.length > 0) {
+        setExName(next.join(', '));
+        setExCount(String(next.length));
+      } else {
+        setExName('');
+      }
+      return next;
+    });
+  };
 
   // AI Summary
   const [generatingSummary, setGeneratingSummary] = useState(false);
@@ -401,6 +464,7 @@ function DailyLogContent() {
       `บันทึกการออกกำลังกาย "${newEx.name}" แล้ว!`
     );
     setExName('');
+    setSelectedMoves([]);
     setExNotes('');
   };
 
@@ -966,20 +1030,79 @@ function DailyLogContent() {
                   </div>
                 ) : (
                   <form onSubmit={handleAddExercise} className="space-y-3.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <PastelSelect
+                        label="1. ประเภทการออกกำลังกาย"
+                        value={exCategory}
+                        onChange={(cat) => {
+                          setExCategory(cat);
+                          setSelectedMoves([]);
+                        }}
+                        options={WORKOUT_CATEGORIES.map((c) => ({ value: c, label: c }))}
+                      />
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-500 mb-1.5">
+                          ระดับความหนัก (ช่วยคำนวณแคล)
+                        </label>
+                        <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-[#EEF4FF]">
+                          {[
+                            { id: 'light', label: 'เบา' },
+                            { id: 'moderate', label: 'ปานกลาง' },
+                            { id: 'hard', label: 'หนัก' },
+                          ].map((lv) => (
+                            <button
+                              key={lv.id}
+                              type="button"
+                              onClick={() => setExIntensity(lv.id as 'light' | 'moderate' | 'hard')}
+                              className={`py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                                exIntensity === lv.id
+                                  ? 'bg-[#4B7BF5] text-white shadow-xs'
+                                  : 'text-slate-600 hover:bg-white/60'
+                              }`}
+                            >
+                              {lv.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* 1-Tap Selectable Exercise Moves */}
+                    <div className="p-3.5 rounded-2xl bg-[#F6F9FF] border border-[#DCEAFF]">
+                      <p className="text-[11px] font-bold text-[#3563E9] mb-2">
+                        2. แตะเลือกท่าที่เล่นได้ง่ายๆ (เลือกได้หลายท่า — นับจำนวนท่าให้อัตโนมัติ):
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {(EXERCISE_MOVES_BY_CATEGORY[exCategory] || []).map((move) => {
+                          const picked = selectedMoves.includes(move);
+                          return (
+                            <button
+                              key={move}
+                              type="button"
+                              onClick={() => toggleExerciseMove(move)}
+                              className={`px-2.5 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer border ${
+                                picked
+                                  ? 'bg-[#4B7BF5] text-white border-[#4B7BF5] shadow-2xs'
+                                  : 'bg-white text-slate-700 border-[#DCEAFF] hover:bg-[#EEF4FF]'
+                              }`}
+                            >
+                              {picked ? '✓ ' : '+ '}
+                              {move}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
                     <PastelInput
-                      label="ชื่อการออกกำลังกาย *"
+                      label="ชื่อการออกกำลังกาย / ท่าที่เล่น *"
                       required
-                      placeholder="เช่น เวทช่วงบน, วิ่งลู่, โยคะ"
+                      placeholder="แตะเลือกท่าด้านบน หรือพิมพ์เองได้เลย"
                       value={exName}
                       onChange={setExName}
                     />
+
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <PastelSelect
-                        label="ประเภทการออกกำลังกาย"
-                        value={exCategory}
-                        onChange={setExCategory}
-                        options={WORKOUT_CATEGORIES.map((c) => ({ value: c, label: c }))}
-                      />
                       <PastelNumberPicker
                         label="จำนวนท่า"
                         unit="ท่า"
@@ -990,35 +1113,40 @@ function DailyLogContent() {
                         value={exCount}
                         onChange={setExCount}
                       />
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <PastelInput
                         label="จำนวนเซ็ต / รายละเอียด"
                         placeholder="เช่น 3 เซ็ต x 12 ครั้ง"
                         value={exSets}
                         onChange={setExSets}
                       />
-                      <PastelNumberPicker
-                        label="ระยะเวลา"
-                        unit="นาที"
-                        min={5}
-                        max={180}
-                        step={5}
-                        showSlider={false}
-                        value={exDuration}
-                        onChange={setExDuration}
-                        presets={[15, 30, 45, 60]}
-                      />
                     </div>
+
                     <PastelNumberPicker
-                      label="แคลอรี่ที่เผาผลาญโดยประมาณ"
-                      unit="kcal"
-                      min={20}
-                      max={1200}
-                      step={20}
-                      value={exCalories}
-                      onChange={setExCalories}
+                      label="ระยะเวลาที่ออกกำลังกาย"
+                      unit="นาที"
+                      min={5}
+                      max={180}
+                      step={5}
+                      showSlider={false}
+                      value={exDuration}
+                      onChange={setExDuration}
+                      presets={[15, 30, 45, 60]}
                     />
+
+                    <div>
+                      <PastelNumberPicker
+                        label={`แคลอรี่เผาผลาญโดยประมาณ (คำนวณอัตโนมัติจาก นน. ${user?.weightKg || 65} กก.)`}
+                        unit="kcal"
+                        min={20}
+                        max={1200}
+                        step={20}
+                        value={exCalories}
+                        onChange={setExCalories}
+                      />
+                      <p className="text-[11px] text-[#4B7BF5] mt-1 px-1">
+                        ✨ ไม่ต้องใส่นาฬิกาก็รู้แคลอรี่ได้ ระบบคำนวณให้ตามสูตร MET (ปรับแก้เองได้ถ้ามีนาฬิกา)
+                      </p>
+                    </div>
                     <div>
                       <label className="block text-xs font-semibold text-slate-500 mb-1.5">
                         โน้ตเพิ่มเติม (ไม่บังคับ)
