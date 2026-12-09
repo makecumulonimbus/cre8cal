@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { FoodAnalysisResult, FoodItemCategory } from '@/types/health';
 import { formatGeminiErrorThai, generateGeminiJson, getGeminiApiKey } from '@/lib/gemini';
 
-export const maxDuration = 30;
+export const maxDuration = 60;
 
 const MOCK_FOOD_SAMPLES: Omit<FoodAnalysisResult, 'isMock'>[] = [
   {

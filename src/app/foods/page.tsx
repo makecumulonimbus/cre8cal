@@ -137,8 +137,11 @@ export default function FoodLibraryPage() {
     setScanning(true);
     setAiTip(null);
     try {
-      const { dataUrl, base64, mimeType } = await compressImageFile(file, 900, 0.84);
-      setPhotoPreview(dataUrl);
+      const [{ base64, mimeType }, thumb] = await Promise.all([
+        compressImageFile(file, 768, 0.78),
+        compressImageFile(file, 480, 0.72),
+      ]);
+      setPhotoPreview(thumb.dataUrl);
       const hash = await computeImageHash(base64);
       setPhotoHash(hash);
 
@@ -161,11 +164,23 @@ export default function FoodLibraryPage() {
           mode: 'label',
         }),
       });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data?.error || 'AI ไม่สามารถอ่านรูปฉลากได้ กรุณาลองใหม่หรือกรอกเองครับ');
+      const rawText = await res.text();
+      let data: Record<string, unknown> | null = null;
+      try {
+        data = rawText ? (JSON.parse(rawText) as Record<string, unknown>) : null;
+      } catch {
+        data = null;
       }
-      const parsed = data as FoodAnalysisResult;
+      if (!res.ok || !data) {
+        const errMsg =
+          typeof data?.error === 'string'
+            ? data.error
+            : res.status === 504
+              ? 'AI ใช้เวลาประมวลผลนานเกินไป (Timeout) กรุณาลองอัปโหลดรูปใหม่อีกครั้งครับ'
+              : 'AI ไม่สามารถอ่านรูปฉลากได้ กรุณาลองใหม่หรือกรอกเองครับ';
+        throw new Error(errMsg);
+      }
+      const parsed = data as unknown as FoodAnalysisResult;
 
       setName(parsed.name || '');
       setBrand(parsed.brand || '');
@@ -271,8 +286,15 @@ export default function FoodLibraryPage() {
       });
       resetForm();
       await refreshLibrary();
-    } catch {
-      setToast({ msg: 'เกิดข้อผิดพลาดในการบันทึก กรุณาลองใหม่', type: 'error' });
+    } catch (err) {
+      console.error('[foods] Failed to save food library item:', err);
+      const detail = err instanceof Error ? err.message : '';
+      setToast({
+        msg: detail
+          ? `เกิดข้อผิดพลาดในการบันทึก: ${detail}`
+          : 'เกิดข้อผิดพลาดในการบันทึก กรุณาลองใหม่',
+        type: 'error',
+      });
     } finally {
       setSaving(false);
     }

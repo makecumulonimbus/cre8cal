@@ -400,11 +400,23 @@ function DailyLogContent() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ imageBase64: base64, mimeType, hint: photoHint }),
       });
-      const raw = await res.json();
-      if (!res.ok) {
-        throw new Error(raw?.error || 'AI ไม่สามารถวิเคราะห์รูปภาพได้ กรุณาลองใหม่หรือกรอกเองครับ');
+      const rawText = await res.text();
+      let raw: Record<string, unknown> | null = null;
+      try {
+        raw = rawText ? (JSON.parse(rawText) as Record<string, unknown>) : null;
+      } catch {
+        raw = null;
       }
-      const data = raw as FoodAnalysisResult;
+      if (!res.ok || !raw) {
+        const errMsg =
+          typeof raw?.error === 'string'
+            ? raw.error
+            : res.status === 504
+              ? 'AI ใช้เวลาประมวลผลนานเกินไป (Timeout) กรุณาลองใหม่อีกครั้งครับ'
+              : 'AI ไม่สามารถวิเคราะห์รูปภาพได้ กรุณาลองใหม่หรือกรอกเองครับ';
+        throw new Error(errMsg);
+      }
+      const data = raw as unknown as FoodAnalysisResult;
       setMealName(data.name);
       setMealCalories(String(data.calories));
       setMealProtein(String(data.proteinG));

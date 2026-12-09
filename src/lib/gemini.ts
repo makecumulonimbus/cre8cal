@@ -1,5 +1,15 @@
 import { GoogleGenAI, Part } from '@google/genai';
 
+const DEFAULT_FAST_MODELS = [
+  'gemini-2.5-flash',
+  'gemini-2.5-flash-lite',
+  'gemini-2.0-flash',
+];
+
+const TOTAL_BUDGET_MS = 24_000;
+const PER_MODEL_TIMEOUT_MS = 12_000;
+const DISCOVERY_TIMEOUT_MS = 4_000;
+
 let cachedWorkingModel: string | null = null;
 
 export function getGeminiApiKey(): string | undefined {
@@ -10,6 +20,12 @@ export function formatGeminiErrorThai(error: unknown): { message: string; status
   const raw = error instanceof Error ? error.message : String(error);
   const lower = raw.toLowerCase();
 
+  if (lower.includes('timeout') || lower.includes('aborted') || lower.includes('timed out')) {
+    return {
+      status: 504,
+      message: 'AI ใช้เวลาประมวลผลนานเกินไป กรุณาลองอัปโหลดรูปใหม่อีกครั้งครับ',
+    };
+  }
   if (lower.includes('429') || lower.includes('quota') || lower.includes('resource_exhausted')) {
     return {
       status: 429,
@@ -34,11 +50,11 @@ export function formatGeminiErrorThai(error: unknown): { message: string; status
   };
 }
 
-async function discoverAvailableFlashModels(apiKey: string): Promise<string[]> {
+async function discoverAvailableFlashModels(apiKey: string, timeoutMs: number): Promise<string[]> {
   try {
     const res = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`,
-      { cache: 'no-store' }
+      { cache: 'no-store', signal: AbortSignal.timeout(timeoutMs) }
     );
     if (!res.ok) return [];
     const data = (await res.json()) as {
@@ -58,21 +74,27 @@ async function discoverAvailableFlashModels(apiKey: string): Promise<string[]> {
       )
       .map((m) => m.name!.replace(/^models\//, ''));
 
-    // Prefer stable Flash models first (avoid preview/exp models with 0 free quota), then flash-lite, then others
-    const stableFlash = usable
-      .filter((n) => n.includes('flash') && !n.includes('exp') && !n.includes('preview'))
+    // Prefer versioned stable Flash models first, then aliases/previews
+    const versionedFlash = usable
+      .filter((n) => /gemini-\d/.test(n) && n.includes('flash') && !n.includes('exp') && !n.includes('preview'))
       .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
-    const previewFlash = usable
-      .filter((n) => n.includes('flash') && (n.includes('exp') || n.includes('preview')))
+    const otherFlash = usable
+      .filter((n) => n.includes('flash') && !versionedFlash.includes(n))
       .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
 
-    return [...stableFlash, ...previewFlash].slice(0, 6);
+    return [...versionedFlash, ...otherFlash].slice(0, 3);
   } catch {
     return [];
   }
 }
 
-async function callModelJson(ai: GoogleGenAI, model: string, parts: Part[]): Promise<string> {
+async function callModelJson(
+  ai: GoogleGenAI,
+  model: string,
+  parts: Part[],
+  timeoutMs: number
+): Promise<string> {
+  const effectiveTimeout = Math.max(3_000, timeoutMs);
   try {
     const response = await ai.models.generateContent({
       model,
@@ -80,6 +102,7 @@ async function callModelJson(ai: GoogleGenAI, model: string, parts: Part[]): Pro
       config: {
         responseMimeType: 'application/json',
         thinkingConfig: { thinkingBudget: 0 },
+        abortSignal: AbortSignal.timeout(effectiveTimeout),
       },
     });
     return response.text || '';
@@ -89,7 +112,10 @@ async function callModelJson(ai: GoogleGenAI, model: string, parts: Part[]): Pro
       const response = await ai.models.generateContent({
         model,
         contents: [{ role: 'user', parts }],
-        config: { responseMimeType: 'application/json' },
+        config: {
+          responseMimeType: 'application/json',
+          abortSignal: AbortSignal.timeout(effectiveTimeout),
+        },
       });
       return response.text || '';
     }
@@ -106,7 +132,11 @@ function isRetryableModelError(msg: string): boolean {
     lower.includes('429') ||
     lower.includes('quota') ||
     lower.includes('resource_exhausted') ||
-    lower.includes('503')
+    lower.includes('503') ||
+    lower.includes('504') ||
+    lower.includes('timeout') ||
+    lower.includes('timed out') ||
+    lower.includes('aborted')
   );
 }
 
@@ -117,16 +147,22 @@ export async function generateGeminiJson(parts: Part[]): Promise<{ text: string;
   }
 
   const ai = new GoogleGenAI({ apiKey });
+  const deadline = Date.now() + TOTAL_BUDGET_MS;
+
   const initialCandidates = [
     process.env.GEMINI_MODEL?.trim(),
     cachedWorkingModel,
+    ...DEFAULT_FAST_MODELS,
   ].filter((m, idx, arr): m is string => Boolean(m) && arr.indexOf(m) === idx);
 
   let lastError: unknown;
 
   for (const model of initialCandidates) {
+    const remaining = deadline - Date.now();
+    if (remaining < 3_000) break;
+
     try {
-      const text = await callModelJson(ai, model, parts);
+      const text = await callModelJson(ai, model, parts, Math.min(PER_MODEL_TIMEOUT_MS, remaining));
       cachedWorkingModel = model;
       return { text, model };
     } catch (err) {
@@ -140,25 +176,35 @@ export async function generateGeminiJson(parts: Part[]): Promise<{ text: string;
     }
   }
 
-  const discovered = await discoverAvailableFlashModels(apiKey);
-  const candidates = discovered.filter((m) => !initialCandidates.includes(m));
+  // Fallback: only discover models if we still have time remaining
+  const remainingForDiscovery = deadline - Date.now();
+  if (remainingForDiscovery > 6_000) {
+    const discovered = await discoverAvailableFlashModels(
+      apiKey,
+      Math.min(DISCOVERY_TIMEOUT_MS, remainingForDiscovery - 3_000)
+    );
+    const candidates = discovered.filter((m) => !initialCandidates.includes(m));
 
-  for (const model of candidates) {
-    try {
-      const text = await callModelJson(ai, model, parts);
-      cachedWorkingModel = model;
-      return { text, model };
-    } catch (err) {
-      lastError = err;
-      const msg = err instanceof Error ? err.message : String(err);
-      if (isRetryableModelError(msg)) {
-        continue;
+    for (const model of candidates) {
+      const remaining = deadline - Date.now();
+      if (remaining < 3_000) break;
+
+      try {
+        const text = await callModelJson(ai, model, parts, Math.min(PER_MODEL_TIMEOUT_MS, remaining));
+        cachedWorkingModel = model;
+        return { text, model };
+      } catch (err) {
+        lastError = err;
+        const msg = err instanceof Error ? err.message : String(err);
+        if (isRetryableModelError(msg)) {
+          continue;
+        }
+        throw err;
       }
-      throw err;
     }
   }
 
   throw lastError instanceof Error
     ? lastError
-    : new Error(`No working Gemini model found (discovered: ${discovered.join(', ') || 'none'})`);
+    : new Error('No working Gemini model found within timeout');
 }

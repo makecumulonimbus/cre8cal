@@ -137,70 +137,133 @@ export async function deleteBodyMetric(uid: string, metricId: string): Promise<v
 
 // ==================== SHARED FOOD LIBRARY (CENTRAL DATABASE) ====================
 
-export async function getFoodLibrary(_uid?: string): Promise<SavedFoodItem[]> {
-  const firestore = ensureDb();
-  const colRef = collection(firestore, 'foodLibrary');
-  const snap = await getDocs(colRef);
-  const items = snap.docs.map((d) => d.data() as SavedFoodItem);
-  return items.sort(
-    (a, b) => (b.useCount || 0) - (a.useCount || 0) || b.lastUsedAt.localeCompare(a.lastUsedAt)
+const MAX_STORED_IMAGE_CHARS = 500_000;
+
+function sanitizeImagePreview(imagePreview?: string): string | undefined {
+  if (!imagePreview) return undefined;
+  return imagePreview.length <= MAX_STORED_IMAGE_CHARS ? imagePreview : undefined;
+}
+
+function isPermissionDenied(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const code = (err as { code?: string }).code;
+  const message = (err as { message?: string }).message || '';
+  return (
+    code === 'permission-denied' ||
+    code === 'firestore/permission-denied' ||
+    message.includes('Missing or insufficient permissions')
   );
 }
 
+function sortFoodLibrary(items: SavedFoodItem[]): SavedFoodItem[] {
+  return items.sort(
+    (a, b) => (b.useCount || 0) - (a.useCount || 0) || (b.lastUsedAt || '').localeCompare(a.lastUsedAt || '')
+  );
+}
+
+export async function getFoodLibrary(uid?: string): Promise<SavedFoodItem[]> {
+  const firestore = ensureDb();
+  try {
+    const colRef = collection(firestore, 'foodLibrary');
+    const snap = await getDocs(colRef);
+    return sortFoodLibrary(snap.docs.map((d) => d.data() as SavedFoodItem));
+  } catch (err) {
+    if (uid && isPermissionDenied(err)) {
+      const userColRef = collection(firestore, 'users', uid, 'foodLibrary');
+      const snap = await getDocs(userColRef);
+      return sortFoodLibrary(snap.docs.map((d) => d.data() as SavedFoodItem));
+    }
+    throw err;
+  }
+}
+
 export async function upsertFoodLibraryItem(
-  _uid: string,
+  uid: string,
   input: Omit<SavedFoodItem, 'id' | 'useCount' | 'lastUsedAt'>
 ): Promise<SavedFoodItem> {
   const firestore = ensureDb();
   const id = normalizeFoodKey(input.name);
-  const ref = doc(firestore, 'foodLibrary', id);
-  const existingSnap = await getDoc(ref);
-  const prev = existingSnap.exists() ? (existingSnap.data() as SavedFoodItem) : null;
 
-  const item = stripUndefined<SavedFoodItem>({
-    ...prev,
-    ...input,
-    id,
-    imagePreview: input.imagePreview || prev?.imagePreview,
-    imageHash: input.imageHash || prev?.imageHash,
-    useCount: (prev?.useCount || 0) + 1,
-    lastUsedAt: new Date().toISOString(),
-  });
+  const saveToRef = async (ref: ReturnType<typeof doc>) => {
+    const existingSnap = await getDoc(ref);
+    const prev = existingSnap.exists() ? (existingSnap.data() as SavedFoodItem) : null;
 
-  await setDoc(ref, item, { merge: true });
-  return item;
+    const item = stripUndefined<SavedFoodItem>({
+      ...prev,
+      ...input,
+      id,
+      imagePreview: sanitizeImagePreview(input.imagePreview || prev?.imagePreview),
+      imageHash: input.imageHash || prev?.imageHash,
+      useCount: (prev?.useCount || 0) + 1,
+      lastUsedAt: new Date().toISOString(),
+    });
+
+    await setDoc(ref, item, { merge: true });
+    return item;
+  };
+
+  try {
+    return await saveToRef(doc(firestore, 'foodLibrary', id));
+  } catch (err) {
+    if (uid && isPermissionDenied(err)) {
+      return await saveToRef(doc(firestore, 'users', uid, 'foodLibrary', id));
+    }
+    throw err;
+  }
 }
 
 /**
  * Strict creation for the Shared Food & Drink Library (/foods):
  * Rejects duplicates if a food with the same normalized name already exists in the central Firestore collection.
+ * Falls back to `users/{uid}/foodLibrary` if Firestore security rules do not yet allow `/foodLibrary`.
  */
 export async function createFoodLibraryItemStrict(
-  _uid: string,
+  uid: string,
   input: Omit<SavedFoodItem, 'id' | 'useCount' | 'lastUsedAt'>
 ): Promise<{ ok: true; item: SavedFoodItem } | { ok: false; existing: SavedFoodItem }> {
   const firestore = ensureDb();
   const id = normalizeFoodKey(input.name);
-  const ref = doc(firestore, 'foodLibrary', id);
-  const existingSnap = await getDoc(ref);
 
-  if (existingSnap.exists()) {
-    return { ok: false, existing: existingSnap.data() as SavedFoodItem };
+  const createAtRef = async (ref: ReturnType<typeof doc>) => {
+    const existingSnap = await getDoc(ref);
+
+    if (existingSnap.exists()) {
+      return { ok: false as const, existing: existingSnap.data() as SavedFoodItem };
+    }
+
+    const item = stripUndefined<SavedFoodItem>({
+      ...input,
+      id,
+      imagePreview: sanitizeImagePreview(input.imagePreview),
+      useCount: 0,
+      lastUsedAt: new Date().toISOString(),
+    });
+
+    await setDoc(ref, item);
+    return { ok: true as const, item };
+  };
+
+  try {
+    return await createAtRef(doc(firestore, 'foodLibrary', id));
+  } catch (err) {
+    if (uid && isPermissionDenied(err)) {
+      return await createAtRef(doc(firestore, 'users', uid, 'foodLibrary', id));
+    }
+    throw err;
   }
-
-  const item = stripUndefined<SavedFoodItem>({
-    ...input,
-    id,
-    useCount: 0,
-    lastUsedAt: new Date().toISOString(),
-  });
-
-  await setDoc(ref, item);
-  return { ok: true, item };
 }
 
-export async function deleteFoodLibraryItem(_uid: string, itemId: string): Promise<void> {
+export async function deleteFoodLibraryItem(uid: string, itemId: string): Promise<void> {
   const firestore = ensureDb();
-  const ref = doc(firestore, 'foodLibrary', itemId);
-  await deleteDoc(ref);
+  try {
+    const ref = doc(firestore, 'foodLibrary', itemId);
+    await deleteDoc(ref);
+  } catch (err) {
+    if (uid && isPermissionDenied(err)) {
+      const userRef = doc(firestore, 'users', uid, 'foodLibrary', itemId);
+      await deleteDoc(userRef);
+      return;
+    }
+    throw err;
+  }
 }

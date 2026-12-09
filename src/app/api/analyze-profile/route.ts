@@ -3,7 +3,7 @@ import { AIHealthPlan, ActivityLevel, Gender, HealthGoal } from '@/types/health'
 import { calculateBMI, calculateRecommendedCalories, getBMICategory } from '@/lib/healthUtils';
 import { generateGeminiJson, getGeminiApiKey } from '@/lib/gemini';
 
-export const maxDuration = 30;
+export const maxDuration = 60;
 
 interface AnalyzeProfileInput {
   displayName?: string;

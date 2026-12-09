@@ -85,6 +85,9 @@ GEMINI_API_KEY=your_gemini_api_key
        match /users/{userId}/{document=**} {
          allow read, write: if request.auth != null && request.auth.uid == userId;
        }
+       match /foodLibrary/{foodId} {
+         allow read, write: if request.auth != null;
+       }
      }
    }
    ```
