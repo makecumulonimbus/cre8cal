@@ -1,9 +1,9 @@
 import { GoogleGenAI, Part } from '@google/genai';
 
 const DEFAULT_FAST_MODELS = [
-  'gemini-2.5-flash',
-  'gemini-2.5-flash-lite',
-  'gemini-2.0-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-3.5-flash',
+  'gemini-3.1-flash-lite',
 ];
 
 const TOTAL_BUDGET_MS = 24_000;
@@ -95,32 +95,15 @@ async function callModelJson(
   timeoutMs: number
 ): Promise<string> {
   const effectiveTimeout = Math.max(3_000, timeoutMs);
-  try {
-    const response = await ai.models.generateContent({
-      model,
-      contents: [{ role: 'user', parts }],
-      config: {
-        responseMimeType: 'application/json',
-        thinkingConfig: { thinkingBudget: 0 },
-        abortSignal: AbortSignal.timeout(effectiveTimeout),
-      },
-    });
-    return response.text || '';
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    if (msg.includes('thinkingBudget') || msg.includes('thinkingConfig')) {
-      const response = await ai.models.generateContent({
-        model,
-        contents: [{ role: 'user', parts }],
-        config: {
-          responseMimeType: 'application/json',
-          abortSignal: AbortSignal.timeout(effectiveTimeout),
-        },
-      });
-      return response.text || '';
-    }
-    throw err;
-  }
+  const response = await ai.models.generateContent({
+    model,
+    contents: [{ role: 'user', parts }],
+    config: {
+      responseMimeType: 'application/json',
+      abortSignal: AbortSignal.timeout(effectiveTimeout),
+    },
+  });
+  return response.text || '';
 }
 
 function isRetryableModelError(msg: string): boolean {

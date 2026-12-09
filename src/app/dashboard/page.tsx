@@ -119,7 +119,6 @@ export default function CalendarHomePage() {
         selectedLog.exercises.length > 0 ||
         selectedLog.restDayNote ||
         selectedLog.waterMl > 0 ||
-        selectedLog.ifPlan ||
         selectedLog.sleepHours)
   );
 
@@ -174,7 +173,7 @@ export default function CalendarHomePage() {
       onClick: () => router.push(`/daily?date=${selectedDate}&tab=1`),
     },
     {
-      title: 'น้ำดื่ม & IF',
+      title: 'น้ำดื่ม & การนอน',
       sub: `${selectedLog?.waterMl || 0} มล.`,
       icon: Droplets,
       cardBg: 'bg-[#EFFBF5] hover:bg-[#E3F7ED] border-[#CBEFD9]',
@@ -233,12 +232,12 @@ export default function CalendarHomePage() {
       </div>
 
       {/* ==================== #1 PRIORITY: CALENDAR + SELECTED DAY ACTION HUB ==================== */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start mb-6">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch mb-6">
         {/* Left: Primary Interactive Calendar */}
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          className="lg:col-span-7 pastel-card rounded-[28px] p-5 sm:p-6"
+          className="lg:col-span-7 h-full flex flex-col pastel-card rounded-[28px] p-5 sm:p-6"
         >
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-2">
@@ -285,7 +284,7 @@ export default function CalendarHomePage() {
             ))}
           </div>
 
-          <div className="grid grid-cols-7 gap-1 sm:gap-2">
+          <div className="grid grid-cols-7 gap-1 sm:gap-2 mb-4">
             {cells.map((dateStr, idx) => {
               if (!dateStr) return <div key={`e-${idx}`} className="h-[52px] sm:h-[74px]" />;
 
@@ -363,7 +362,7 @@ export default function CalendarHomePage() {
             })}
           </div>
 
-          <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 mt-4 pt-3.5 border-t border-[#EDF2FA] text-[11px] text-slate-500">
+          <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 mt-auto pt-4 border-t border-[#EDF2FA] text-[11px] text-slate-500">
             <span className="flex items-center gap-1">
               <CheckCircle2 className="w-3.5 h-3.5 text-[#22C58B]" /> ครบ 3 เป้า
             </span>
@@ -387,7 +386,7 @@ export default function CalendarHomePage() {
           key={selectedDate}
           initial={{ opacity: 0.7, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
-          className="lg:col-span-5 pastel-card rounded-[28px] p-5 sm:p-6"
+          className="lg:col-span-5 h-full flex flex-col pastel-card rounded-[28px] p-5 sm:p-6"
         >
           <div className="flex items-start justify-between gap-2 mb-4">
             <div>
@@ -567,12 +566,12 @@ export default function CalendarHomePage() {
             whileHover={{ scale: 1.02 }}
             whileTap={{ scale: 0.97 }}
             onClick={() => router.push(`/daily?date=${selectedDate}`)}
-            className="w-full py-3.5 rounded-full bg-gradient-to-r from-[#4B7BF5] to-[#6FA0FF] text-white font-semibold text-sm shadow-lg shadow-[#4B7BF5]/25 cursor-pointer flex items-center justify-center gap-2"
+            className="mt-auto w-full py-3.5 rounded-full bg-gradient-to-r from-[#4B7BF5] to-[#6FA0FF] text-white font-semibold text-sm shadow-lg shadow-[#4B7BF5]/25 cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap"
           >
-            <Utensils className="w-4 h-4" />
+            <Utensils className="w-4 h-4 shrink-0" />
             {selectedDate === todayStr
-              ? 'เปิดหน้าบันทึกทั้งหมดของวันนี้'
-              : 'เปิดหน้าบันทึก / กรอกย้อนหลังวันนี้'}
+              ? 'เปิดหน้าบันทึกวันนี้'
+              : 'เปิดหน้าบันทึก / กรอกย้อนหลัง'}
           </motion.button>
         </motion.div>
       </div>

@@ -68,24 +68,34 @@ function extractJsonObject(text: string): Record<string, unknown> | null {
 }
 
 export async function POST(req: NextRequest) {
-  let mode: 'meal' | 'label' = 'meal';
+  let mode: 'meal' | 'label' | 'text' = 'meal';
   try {
     const body = await req.json();
     const {
       imageBase64,
       mimeType = 'image/jpeg',
       hint = '',
+      foodName = '',
+      brand = '',
       mode: reqMode = 'meal',
     } = body as {
       imageBase64?: string;
       mimeType?: string;
       hint?: string;
-      mode?: 'meal' | 'label';
+      foodName?: string;
+      brand?: string;
+      mode?: 'meal' | 'label' | 'text';
     };
-    mode = reqMode === 'label' ? 'label' : 'meal';
 
-    if (!imageBase64) {
-      return NextResponse.json({ error: 'กรุณาอัปโหลดรูปภาพก่อนวิเคราะห์' }, { status: 400 });
+    const trimmedName = foodName.trim();
+    const isTextOnly = !imageBase64 && Boolean(trimmedName);
+    mode = isTextOnly ? 'text' : reqMode === 'label' ? 'label' : 'meal';
+
+    if (!imageBase64 && !trimmedName) {
+      return NextResponse.json(
+        { error: 'กรุณาอัปโหลดรูปภาพหรือระบุชื่ออาหาร/เครื่องดื่มก่อนวิเคราะห์' },
+        { status: 400 }
+      );
     }
 
     const apiKey = getGeminiApiKey();
@@ -98,7 +108,26 @@ export async function POST(req: NextRequest) {
     }
 
     const prompt =
-      mode === 'label'
+      mode === 'text'
+        ? `คุณคือนักโภชนาการผู้เชี่ยวชาญในประเทศไทย กรุณาประมาณค่าพลังงานและสารอาหารสำหรับอาหารหรือเครื่องดื่มต่อไปนี้ให้แม่นยำที่สุดตามมาตรฐานอาหาร/สินค้าในไทยเป็นภาษาไทย
+ชื่ออาหาร/สินค้า: "${trimmedName}"${brand.trim() ? `\nยี่ห้อ/แบรนด์: "${brand.trim()}"` : ''}${hint.trim() ? `\nรายละเอียดเพิ่มเติม: "${hint.trim()}"` : ''}
+ตอบกลับเป็น JSON เท่านั้นตามโครงสร้างนี้:
+{
+  "name": "ชื่ออาหาร/สินค้าภาษาไทยที่ชัดเจน",
+  "brand": "ชื่อยี่ห้อ/แบรนด์ (ถ้าเป็นสินค้ามีแบรนด์ หรือใส่ค่าว่างถ้าเป็นอาหารทั่วไป)",
+  "itemCategory": "food" หรือ "drink" หรือ "snack",
+  "calories": ตัวเลขจำนวนเต็ม (kcal ต่อ 1 หน่วยบริโภคมาตรฐาน),
+  "proteinG": ตัวเลขจำนวนเต็ม (กรัม),
+  "carbsG": ตัวเลขจำนวนเต็ม (กรัม),
+  "fatG": ตัวเลขจำนวนเต็ม (กรัม),
+  "sugarG": ตัวเลขจำนวนเต็ม (น้ำตาล กรัม),
+  "sodiumMg": ตัวเลขจำนวนเต็ม (โซเดียม มิลลิกรัม),
+  "fiberG": ตัวเลขจำนวนเต็ม (ใยอาหาร กรัม),
+  "portion": "ปริมาณ 1 หน่วยบริโภคมาตรฐาน เช่น 1 จาน / 1 ขวด (350 มล.) / 1 แก้ว",
+  "healthTip": "คำแนะนำหรือจุดเด่นด้านโภชนาการสั้นๆ 1 ประโยคภาษาไทย",
+  "confidence": "สูง หรือ ปานกลาง หรือ ต่ำ"
+}`
+        : mode === 'label'
         ? `คุณคือผู้เชี่ยวชาญการอ่านฉลากโภชนาการ (Nutrition Facts Label OCR) กรุณาอ่านข้อมูลจากรูปฉลากอาหาร/เครื่องดื่มนี้ให้แม่นยำที่สุดเป็นภาษาไทย
 ${hint ? `ข้อมูลเพิ่มเติมจากผู้ใช้: "${hint}"` : ''}
 หากฉลากระบุ "จำนวนหน่วยบริโภคต่อภาชนะ" มากกว่า 1 ให้ยึดค่าต่อ 1 หน่วยบริโภคตามฉลาก และระบุใน portion ให้ชัดเจน
@@ -136,15 +165,19 @@ ${hint ? `ข้อมูลเพิ่มเติมจากผู้ใช�
   "confidence": "สูง หรือ ปานกลาง หรือ ต่ำ"
 }`;
 
-    const { text: responseText } = await generateGeminiJson([
-      { text: prompt },
-      {
-        inlineData: {
-          mimeType,
-          data: imageBase64,
-        },
-      },
-    ]);
+    const parts = imageBase64
+      ? [
+          { text: prompt },
+          {
+            inlineData: {
+              mimeType,
+              data: imageBase64,
+            },
+          },
+        ]
+      : [{ text: prompt }];
+
+    const { text: responseText } = await generateGeminiJson(parts);
 
     const parsed = extractJsonObject(responseText);
     if (!parsed) throw new Error('ไม่สามารถแปลงผลลัพธ์จาก AI ได้');

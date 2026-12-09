@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { CheckCircle2, AlertCircle, Sparkles, X } from 'lucide-react';
 
@@ -14,9 +15,10 @@ interface ToastProps {
 export default function Toast({ message, type = 'success', onClose, duration = 3800 }: ToastProps) {
   useEffect(() => {
     if (!message) return;
-    const t = setTimeout(onClose, duration);
+    const effectiveDuration = type === 'error' ? Math.max(duration, 6000) : duration;
+    const t = setTimeout(onClose, effectiveDuration);
     return () => clearTimeout(t);
-  }, [message, duration, onClose]);
+  }, [message, type, duration, onClose]);
 
   const styles = {
     success: 'bg-white/95 text-slate-800 border-[#CBEFD9] shadow-[#22C58B]/15',
@@ -30,7 +32,7 @@ export default function Toast({ message, type = 'success', onClose, duration = 3
     info: <Sparkles className="w-5 h-5 text-[#4B7BF5] shrink-0" />,
   };
 
-  return (
+  const toastContent = (
     <AnimatePresence>
       {message && (
         <motion.div
@@ -57,4 +59,7 @@ export default function Toast({ message, type = 'success', onClose, duration = 3
       )}
     </AnimatePresence>
   );
+
+  if (typeof document === 'undefined') return null;
+  return createPortal(toastContent, document.body);
 }

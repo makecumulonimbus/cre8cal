@@ -25,6 +25,8 @@ import {
   Wand2,
   MapPin,
   RefreshCw,
+  AlertCircle,
+  X,
 } from 'lucide-react';
 import AppShell from '@/components/AppShell';
 import PastelDatePicker from '@/components/PastelDatePicker';
@@ -154,16 +156,6 @@ interface SuggestedMealItem {
 
 const SUGGEST_PREFS = ['อะไรก็ได้', 'ของใน 7-11', 'ร้านตามสั่ง', 'โปรตีนสูง', 'เบาๆ แคลน้อย'];
 
-const IF_PLAN_OPTIONS: { value: string; label: string; desc: string }[] = [
-  { value: '', label: 'ไม่ได้ทำ IF', desc: 'กินตามปกติ' },
-  { value: '12/12', label: '12/12', desc: 'อด 12 ชม.' },
-  { value: '14/10', label: '14/10', desc: 'อด 14 ชม.' },
-  { value: '16/8', label: '16/8', desc: 'ยอดนิยม' },
-  { value: '18/6', label: '18/6', desc: 'อด 18 ชม.' },
-  { value: '20/4', label: '20/4', desc: 'อด 20 ชม.' },
-  { value: 'OMAD', label: 'OMAD', desc: 'วันละ 1 มื้อ' },
-];
-
 function DailyLogContent() {
   const { user } = useAuth();
   const router = useRouter();
@@ -193,7 +185,9 @@ function DailyLogContent() {
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [photoHash, setPhotoHash] = useState<string | null>(null);
   const [aiFoodTip, setAiFoodTip] = useState<string | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
   const [analyzingPhoto, setAnalyzingPhoto] = useState(false);
+  const [analyzingMealByName, setAnalyzingMealByName] = useState(false);
   const [mealErrors, setMealErrors] = useState<{ name?: string; calories?: string }>({});
 
   // Personal Food Library from Firestore (DB cache + autocomplete)
@@ -374,6 +368,7 @@ function DailyLogContent() {
     if (!file) return;
     setAnalyzingPhoto(true);
     setAiFoodTip(null);
+    setPhotoError(null);
     try {
       const { dataUrl, base64, mimeType } = await compressImageFile(file, 720, 0.78);
       setPhotoPreview(dataUrl);
@@ -427,15 +422,94 @@ function DailyLogContent() {
       setMealPortion(data.portion || '');
       setMealErrors({});
       setAiFoodTip(data.healthTip || null);
+      setPhotoError(null);
       setToast({ msg: 'AI วิเคราะห์รูปอาหารเสร็จแล้ว! ตรวจสอบแล้วกดบันทึกได้เลยครับ', type: 'info' });
     } catch (err) {
+      const errMsg =
+        err instanceof Error ? err.message : 'ไม่สามารถวิเคราะห์รูปภาพได้ กรุณาลองใหม่';
+      setPhotoError(errMsg);
       setToast({
-        msg: err instanceof Error ? err.message : 'ไม่สามารถวิเคราะห์รูปภาพได้ กรุณาลองใหม่',
+        msg: errMsg,
         type: 'error',
       });
     } finally {
       setAnalyzingPhoto(false);
       e.target.value = '';
+    }
+  };
+
+  const handleAnalyzeMealByName = async () => {
+    const trimmed = mealName.trim();
+    if (!trimmed) {
+      setMealErrors((prev) => ({ ...prev, name: 'กรุณาพิมพ์ชื่อเมนูก่อนให้ AI ช่วยคำนวณ' }));
+      scrollToInvalidField('daily-meal-name');
+      return;
+    }
+
+    // Check DB cache first (0 AI cost)
+    const key = normalizeFoodKey(trimmed);
+    const cached = foodLibrary.find((f) => f.id === key || normalizeFoodKey(f.name) === key);
+    if (cached) {
+      applySavedFoodToForm(cached);
+      setPhotoError(null);
+      setToast({
+        msg: `พบ "${cached.name}" ในฐานข้อมูลแล้ว ดึงค่าเดิมมาเติมให้ทันที! ⚡`,
+        type: 'info',
+      });
+      return;
+    }
+
+    setAnalyzingMealByName(true);
+    setPhotoError(null);
+    setAiFoodTip(null);
+    setShowSuggestions(false);
+    try {
+      const res = await fetch('/api/analyze-food', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          foodName: trimmed,
+          hint: photoHint.trim() || undefined,
+          mode: 'text',
+        }),
+      });
+      const rawText = await res.text();
+      let raw: Record<string, unknown> | null = null;
+      try {
+        raw = rawText ? (JSON.parse(rawText) as Record<string, unknown>) : null;
+      } catch {
+        raw = null;
+      }
+      if (!res.ok || !raw) {
+        const errMsg =
+          typeof raw?.error === 'string'
+            ? raw.error
+            : res.status === 504
+              ? 'AI ใช้เวลาประมวลผลนานเกินไป (Timeout) กรุณาลองใหม่อีกครั้งครับ'
+              : 'AI ไม่สามารถประมาณสารอาหารจากชื่อนี้ได้ กรุณาลองใหม่หรือกรอกเองครับ';
+        throw new Error(errMsg);
+      }
+      const data = raw as unknown as FoodAnalysisResult;
+      setMealCalories(String(data.calories));
+      setMealProtein(String(data.proteinG));
+      setMealCarbs(String(data.carbsG));
+      setMealFat(String(data.fatG));
+      setMealSugar(data.sugarG !== undefined ? String(data.sugarG) : '');
+      setMealSodium(data.sodiumMg !== undefined ? String(data.sodiumMg) : '');
+      setMealPortion(data.portion || '');
+      setMealErrors({});
+      setAiFoodTip(data.healthTip || null);
+      setToast({
+        msg: 'AI เติมแคลอรี่และสารอาหารจากชื่อเรียบร้อย! ตรวจสอบแล้วกดบันทึกได้เลยครับ',
+        type: 'info',
+      });
+    } catch (err) {
+      const errMsg =
+        err instanceof Error ? err.message : 'ไม่สามารถให้ AI เติมข้อมูลได้ กรุณาลองใหม่';
+      setPhotoError(errMsg);
+      setToast({ msg: errMsg, type: 'error' });
+    } finally {
+      setAnalyzingMealByName(false);
     }
   };
 
@@ -590,7 +664,6 @@ function DailyLogContent() {
     log.exercises.length > 0 ||
     Boolean(log.restDayNote) ||
     log.waterMl > 0 ||
-    Boolean(log.ifPlan) ||
     Boolean(log.sleepHours);
 
   const handleGenerateSummary = async () => {
@@ -908,7 +981,7 @@ function DailyLogContent() {
               <Droplets className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <p className="text-xs sm:text-sm font-bold text-slate-800 leading-tight">+ น้ำ &amp; IF</p>
+              <p className="text-xs sm:text-sm font-bold text-slate-800 leading-tight">+ น้ำ &amp; นอน</p>
               <p className="hidden sm:block text-[11px] text-slate-400 mt-0.5 truncate">
                 {log.waterMl.toLocaleString()} มล. {log.sleepHours ? `• นอน ${log.sleepHours} ชม.` : ''}
               </p>
@@ -991,23 +1064,23 @@ function DailyLogContent() {
               <button
                 type="button"
                 onClick={openSuggestModal}
-                className="px-2.5 py-1.5 rounded-xl bg-[#F4EEFF] hover:bg-[#EAE0FF] text-[#6D47D8] text-xs font-bold flex items-center gap-1 cursor-pointer transition-colors"
+                className="px-2.5 py-1.5 rounded-xl bg-[#F4EEFF] hover:bg-[#EAE0FF] text-[#6D47D8] text-xs font-bold flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
               >
-                <Wand2 className="w-3.5 h-3.5" /> กินอะไรดี?
+                <Wand2 className="w-3.5 h-3.5 shrink-0" /> กินอะไรดี?
               </button>
               <button
                 type="button"
                 onClick={() => router.push('/foods')}
-                className="px-2.5 py-1.5 rounded-xl bg-[#EEF4FF] hover:bg-[#DCEAFF] text-[#3563E9] text-xs font-bold flex items-center gap-1 cursor-pointer"
+                className="px-2.5 py-1.5 rounded-xl bg-[#EEF4FF] hover:bg-[#DCEAFF] text-[#3563E9] text-xs font-bold flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <ScanBarcode className="w-3.5 h-3.5" /> สแกนฉลาก
+                <ScanBarcode className="w-3.5 h-3.5 shrink-0" /> สแกนฉลาก
               </button>
               <button
                 type="button"
                 onClick={handleCopyYesterdayMeals}
-                className="px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 hover:border-emerald-400 text-slate-700 text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                className="px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 hover:border-emerald-400 text-slate-700 text-xs font-semibold flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <Copy className="w-3.5 h-3.5 text-emerald-600" /> เมื่อวาน
+                <Copy className="w-3.5 h-3.5 text-emerald-600 shrink-0" /> เมื่อวาน
               </button>
               <button
                 type="button"
@@ -1015,9 +1088,9 @@ function DailyLogContent() {
                   setMealErrors({});
                   setActiveModal('meal');
                 }}
-                className="px-3 py-1.5 rounded-xl bg-[#4B7BF5] hover:bg-[#3B68E0] text-white text-xs font-bold flex items-center gap-1 cursor-pointer"
+                className="px-3 py-1.5 rounded-xl bg-[#4B7BF5] hover:bg-[#3B68E0] text-white text-xs font-bold flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <Plus className="w-3.5 h-3.5" /> เพิ่มอาหาร
+                <Plus className="w-3.5 h-3.5 shrink-0" /> เพิ่มอาหาร
               </button>
             </div>
           </div>
@@ -1199,7 +1272,7 @@ function DailyLogContent() {
                       persistLog({ ...log, restDayNote: undefined });
                     }
                   }}
-                  className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer transition-colors ${
+                  className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                     log.restDayNote
                       ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
                       : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
@@ -1213,9 +1286,9 @@ function DailyLogContent() {
                     setExErrors({});
                     setActiveModal('exercise');
                   }}
-                  className="px-3 py-1.5 rounded-xl bg-[#F59E0B] hover:bg-[#D97706] text-white text-xs font-bold flex items-center gap-1 cursor-pointer"
+                  className="px-3 py-1.5 rounded-xl bg-[#F59E0B] hover:bg-[#D97706] text-white text-xs font-bold flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <Plus className="w-3.5 h-3.5" /> เพิ่มกิจกรรม
+                  <Plus className="w-3.5 h-3.5 shrink-0" /> เพิ่มกิจกรรม
                 </button>
               </div>
             </div>
@@ -1291,16 +1364,16 @@ function DailyLogContent() {
           {/* Compact Water & Sleep Summary Card */}
           <section className="glass-card rounded-[28px] p-5 space-y-3.5 bg-gradient-to-br from-[#F0FAFF] to-white">
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Droplets className="w-5 h-5 text-sky-500" />
-                <h2 className="text-base font-bold text-slate-900">น้ำดื่ม, การนอน &amp; IF</h2>
+              <div className="flex items-center gap-2 min-w-0">
+                <Droplets className="w-5 h-5 text-sky-500 shrink-0" />
+                <h2 className="text-base font-bold text-slate-900 leading-snug">น้ำดื่ม &amp; การนอน</h2>
               </div>
               <button
                 type="button"
                 onClick={() => setActiveModal('wellness')}
-                className="px-3 py-1.5 rounded-xl bg-white border border-sky-200 hover:bg-sky-50 text-sky-700 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                className="px-3 py-1.5 rounded-xl bg-white border border-sky-200 hover:bg-sky-50 text-sky-700 text-xs font-bold flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <SlidersHorizontal className="w-3.5 h-3.5" /> แก้ไข / เลือก IF
+                <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" /> แก้ไข / การนอน
               </button>
             </div>
 
@@ -1311,9 +1384,7 @@ function DailyLogContent() {
                   <span className="text-xs font-medium text-slate-500">/ {waterTarget.toLocaleString()} มล.</span>
                 </span>
                 <span className="text-xs font-semibold text-slate-500">
-                  {log.ifPlan ? `⏱️ IF ${log.ifPlan}` : ''}
-                  {log.ifPlan && log.sleepHours ? ' • ' : ''}
-                  {log.sleepHours ? `😴 ${log.sleepHours} ชม.` : !log.ifPlan ? 'ยังไม่กรอกการนอน / IF' : ''}
+                  {log.sleepHours ? `😴 นอน ${log.sleepHours} ชม.` : 'ยังไม่กรอกการนอน'}
                 </span>
               </div>
               <div className="h-2.5 w-full rounded-full bg-sky-100 overflow-hidden mb-3">
@@ -1326,21 +1397,21 @@ function DailyLogContent() {
                 <button
                   type="button"
                   onClick={() => persistLog({ ...log, waterMl: log.waterMl + 250 })}
-                  className="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-semibold shadow-sm cursor-pointer"
+                  className="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-semibold whitespace-nowrap shrink-0 shadow-sm cursor-pointer"
                 >
                   +1 แก้ว (250 มล.)
                 </button>
                 <button
                   type="button"
                   onClick={() => persistLog({ ...log, waterMl: log.waterMl + 500 })}
-                  className="px-3.5 py-2 rounded-xl bg-white border border-sky-200 text-sky-700 text-xs font-semibold hover:bg-sky-50 cursor-pointer"
+                  className="px-3.5 py-2 rounded-xl bg-white border border-sky-200 text-sky-700 text-xs font-semibold whitespace-nowrap shrink-0 hover:bg-sky-50 cursor-pointer"
                 >
                   +1 ขวด (500 มล.)
                 </button>
                 <button
                   type="button"
                   onClick={() => persistLog({ ...log, waterMl: Math.max(0, log.waterMl - 250) })}
-                  className="px-3 py-2 rounded-xl bg-white/80 text-slate-500 text-xs font-semibold hover:bg-white cursor-pointer"
+                  className="px-3 py-2 rounded-xl bg-white/80 text-slate-500 text-xs font-semibold whitespace-nowrap shrink-0 hover:bg-white cursor-pointer"
                 >
                   -250
                 </button>
@@ -1372,7 +1443,7 @@ function DailyLogContent() {
             whileTap={hasAnyDailyData ? { scale: 0.96 } : undefined}
             disabled={generatingSummary || !hasAnyDailyData}
             onClick={handleGenerateSummary}
-            className={`px-5 py-3 rounded-full font-bold text-sm flex items-center justify-center gap-2 shrink-0 transition-all ${
+            className={`px-5 py-3 rounded-full font-bold text-sm flex items-center justify-center gap-2 whitespace-nowrap shrink-0 transition-all ${
               !hasAnyDailyData
                 ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
                 : 'bg-gradient-to-r from-[#4B7BF5] to-[#6FA0FF] text-white shadow-lg shadow-[#4B7BF5]/25 cursor-pointer disabled:opacity-60'
@@ -1603,6 +1674,30 @@ function DailyLogContent() {
             </label>
           </div>
 
+          {photoError && (
+            <div
+              role="alert"
+              className="p-3.5 rounded-2xl bg-[#FFF3F5] border border-[#FCD6DF] text-[#B83250] text-xs flex items-start gap-2.5"
+            >
+              <AlertCircle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
+              <div className="flex-1 space-y-0.5">
+                <p className="font-bold text-rose-700">AI วิเคราะห์รูปภาพไม่สำเร็จ</p>
+                <p className="leading-relaxed">{photoError}</p>
+                <p className="text-[11px] text-rose-500/90">
+                  คุณสามารถลองอัปโหลดรูปใหม่อีกครั้ง หรือกรอกข้อมูลด้านล่างด้วยตนเองได้ทันทีครับ
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPhotoError(null)}
+                aria-label="ปิดการแจ้งเตือน"
+                className="p-1 rounded-lg hover:bg-rose-100/80 text-rose-400 hover:text-rose-600 cursor-pointer shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
           {aiFoodTip && (
             <div className="p-3 rounded-2xl bg-teal-50 border border-teal-200 text-teal-900 text-xs flex items-start gap-2">
               <Sparkles className="w-4 h-4 text-teal-600 shrink-0 mt-0.5" />
@@ -1628,6 +1723,28 @@ function DailyLogContent() {
                     setShowSuggestions(true);
                   }}
                 />
+                <button
+                  type="button"
+                  onClick={handleAnalyzeMealByName}
+                  disabled={analyzingMealByName || analyzingPhoto || !mealName.trim()}
+                  className={`mt-2 w-full py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
+                    !mealName.trim()
+                      ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
+                      : 'bg-[#F4EEFF] hover:bg-[#EAE0FF] border border-[#E1D4FF] text-[#6D47D8] cursor-pointer'
+                  }`}
+                >
+                  {analyzingMealByName ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                      AI กำลังคำนวณสารอาหารจากชื่อ...
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                      ให้ AI เติมแคลอรี่จากชื่อ (ไม่ต้องถ่ายรูป)
+                    </>
+                  )}
+                </button>
                 {showSuggestions && matchingLibraryFoods.length > 0 && (
                   <div className="absolute left-0 right-0 mt-1.5 z-40 rounded-2xl bg-white/95 backdrop-blur-xl border border-[#DCEAFF] shadow-xl overflow-hidden max-h-56 overflow-y-auto overscroll-contain touch-pan-y">
                     <div className="sticky top-0 z-10 px-3 py-1.5 bg-[#EEF4FF] text-[10px] font-bold text-[#3563E9] flex items-center justify-between">
@@ -1875,11 +1992,11 @@ function DailyLogContent() {
         </form>
       </PastelModal>
 
-      {/* ==================== MODAL 3: WATER, SLEEP, MOOD & IF ==================== */}
+      {/* ==================== MODAL 3: WATER, SLEEP & MOOD ==================== */}
       <PastelModal
         open={activeModal === 'wellness'}
         onClose={() => setActiveModal(null)}
-        title="น้ำดื่ม, การนอนหลับ & IF"
+        title="น้ำดื่ม, การนอนหลับ & อารมณ์"
         subtitle="อัปเดตข้อมูลสุขภาพประจำวันแบบเรียลไทม์"
         icon={<Droplets className="w-5 h-5" />}
         maxWidthClass="max-w-xl"
@@ -1986,45 +2103,6 @@ function DailyLogContent() {
                   </button>
                 ))}
               </div>
-            </div>
-          </div>
-
-          {/* Simple 1-Tap Intermittent Fasting (IF) Plan Selector */}
-          <div className="p-4 rounded-3xl bg-[#F6F9FF] border border-[#DCEAFF] space-y-2.5">
-            <div className="flex items-center justify-between">
-              <h4 className="text-sm font-bold text-slate-900">⏱️ Intermittent Fasting (IF) วันนี้</h4>
-              {log.ifPlan && (
-                <span className="px-2.5 py-0.5 rounded-full bg-[#EEF4FF] text-[#3563E9] text-[11px] font-bold">
-                  IF {log.ifPlan}
-                </span>
-              )}
-            </div>
-            <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-              {IF_PLAN_OPTIONS.map((opt) => {
-                const active = (log.ifPlan || '') === opt.value;
-                return (
-                  <button
-                    key={opt.label}
-                    type="button"
-                    onClick={() =>
-                      persistLog(
-                        { ...log, ifPlan: opt.value || undefined },
-                        opt.value ? `บันทึกสูตร IF ${opt.label} แล้ว` : 'ยกเลิกการทำ IF วันนี้แล้ว'
-                      )
-                    }
-                    className={`p-2.5 rounded-2xl border text-center transition-all cursor-pointer ${
-                      active
-                        ? 'bg-[#4B7BF5] text-white border-[#4B7BF5] shadow-xs'
-                        : 'bg-white text-slate-700 border-[#DCEAFF] hover:bg-[#EEF4FF]'
-                    }`}
-                  >
-                    <p className="text-xs font-bold leading-tight">{opt.label}</p>
-                    <p className={`text-[10px] mt-0.5 ${active ? 'text-white/85' : 'text-slate-400'}`}>
-                      {opt.desc}
-                    </p>
-                  </button>
-                );
-              })}
             </div>
           </div>
         </div>

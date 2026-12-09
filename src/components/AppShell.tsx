@@ -44,6 +44,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     { id: string; title: string; desc: string; path: string; kind: 'food' | 'workout' | 'ai' }[]
   >([]);
   const notiRef = useRef<HTMLDivElement>(null);
+  const isLoggingOutRef = useRef(false);
 
   useEffect(() => {
     if (!user) return;
@@ -97,6 +98,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   }, [notiOpen]);
 
   useEffect(() => {
+    if (isLoggingOutRef.current) return;
     if (!loading && !user) {
       router.replace('/login');
     } else if (!loading && user && !user.onboardingCompleted && pathname !== '/onboarding') {
@@ -136,6 +138,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   const handleLogout = async () => {
+    isLoggingOutRef.current = true;
     await logout();
     router.replace('/');
   };

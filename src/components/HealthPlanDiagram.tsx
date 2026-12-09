@@ -77,7 +77,7 @@ export default function HealthPlanDiagram({
             <button
               type="button"
               onClick={onEditGoal}
-              className="text-xs font-semibold text-[#4B7BF5] bg-[#EEF4FF] hover:bg-[#DCEAFF] px-3.5 py-1.5 rounded-full transition-colors cursor-pointer shrink-0"
+              className="text-xs font-semibold text-[#4B7BF5] bg-[#EEF4FF] hover:bg-[#DCEAFF] px-3.5 py-1.5 rounded-full transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               ปรับเป้าหมาย
             </button>

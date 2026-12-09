@@ -32,6 +32,14 @@ export default function LandingPage() {
     }
   };
 
+  const handleSmoothScroll = (e: React.MouseEvent<HTMLAnchorElement>, sectionId: string) => {
+    e.preventDefault();
+    const el = document.getElementById(sectionId);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
   return (
     <div className="min-h-screen flex flex-col relative overflow-x-hidden bg-[#F6F9FF] text-slate-800">
       {/* Sunlit Pastel Sky Background */}
@@ -51,13 +59,25 @@ export default function LandingPage() {
           </button>
 
           <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-500">
-            <a href="#features" className="hover:text-[#4B7BF5] transition-colors">
+            <a
+              href="#features"
+              onClick={(e) => handleSmoothScroll(e, 'features')}
+              className="hover:text-[#4B7BF5] transition-colors"
+            >
               ฟีเจอร์เด่น
             </a>
-            <a href="#how-it-works" className="hover:text-[#4B7BF5] transition-colors">
+            <a
+              href="#how-it-works"
+              onClick={(e) => handleSmoothScroll(e, 'how-it-works')}
+              className="hover:text-[#4B7BF5] transition-colors"
+            >
               วิธีใช้งาน
             </a>
-            <a href="#for-you" className="hover:text-[#4B7BF5] transition-colors">
+            <a
+              href="#for-you"
+              onClick={(e) => handleSmoothScroll(e, 'for-you')}
+              className="hover:text-[#4B7BF5] transition-colors"
+            >
               สำหรับคุณ
             </a>
           </nav>
@@ -121,6 +141,7 @@ export default function LandingPage() {
               </motion.button>
               <a
                 href="#features"
+                onClick={(e) => handleSmoothScroll(e, 'features')}
                 className="px-6 py-4 rounded-full bg-white border border-[#DCEAFF] text-[#3B68D8] font-semibold text-base flex items-center justify-center hover:bg-[#F1F6FF] transition-colors shadow-xs"
               >
                 ดูฟีเจอร์ทั้งหมด
@@ -175,7 +196,7 @@ export default function LandingPage() {
         </section>
 
         {/* ==================== 4 PASTEL FEATURE CARDS ("ฟีเจอร์เด่น") ==================== */}
-        <section id="features" className="py-12">
+        <section id="features" className="py-12 scroll-mt-24">
           <div className="text-center max-w-xl mx-auto mb-10">
             <h2 className="text-2xl sm:text-3xl font-bold text-slate-800">
               ครบทุกเรื่องสุขภาพในโทนสบายตา
@@ -207,8 +228,8 @@ export default function LandingPage() {
               },
               {
                 icon: Dumbbell,
-                title: 'ออกกำลังกาย & IF',
-                desc: 'บันทึกกี่ท่า กี่แคล มี Template 1 คลิก และตัวจับเวลา IF 16:8 ในตัว',
+                title: 'ออกกำลังกาย & การนอน',
+                desc: 'บันทึกกี่ท่า กี่แคล มี Template 1 คลิก พร้อมติดตามน้ำดื่มและชั่วโมงการนอน',
                 pill: '1-Tap Template',
                 cardBg: 'bg-[#FDF8EE]',
                 iconBg: 'bg-[#F7E8CC] text-[#B87D28]',
@@ -248,7 +269,7 @@ export default function LandingPage() {
         </section>
 
         {/* ==================== PROMO BANNER CARDS ("สำหรับคุณ") ==================== */}
-        <section id="for-you" className="py-10">
+        <section id="for-you" className="py-10 scroll-mt-24">
           <div className="mb-5">
             <h2 className="text-xl font-bold text-slate-800">สำหรับคุณ</h2>
             <p className="text-xs text-slate-400">ไฮไลต์ที่จะทำให้คุณหลงรักการดูแลตัวเอง</p>
@@ -303,7 +324,7 @@ export default function LandingPage() {
         </section>
 
         {/* ==================== 3 STEPS + FINAL CTA ==================== */}
-        <section id="how-it-works" className="py-10">
+        <section id="how-it-works" className="py-10 scroll-mt-24">
           <div className="rounded-[32px] bg-gradient-to-br from-[#4B7BF5] via-[#5E8DF7] to-[#7DA6FF] text-white p-8 sm:p-12 text-center shadow-2xl shadow-[#4B7BF5]/25">
             <div className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-white/20 text-white text-xs font-semibold mb-4">
               <ShieldCheck className="w-4 h-4" /> ซิงค์ข้อมูลปลอดภัยบน Cloud ด้วย Firebase
@@ -325,7 +346,7 @@ export default function LandingPage() {
             </motion.button>
             <div className="flex flex-wrap justify-center gap-4 mt-6 text-xs text-white/80">
               <span className="flex items-center gap-1"><BellRing className="w-3.5 h-3.5" /> เตือนกรอกทุกวัน</span>
-              <span className="flex items-center gap-1"><Timer className="w-3.5 h-3.5" /> จับเวลา IF 16:8</span>
+              <span className="flex items-center gap-1"><Timer className="w-3.5 h-3.5" /> ติดตามน้ำดื่ม &amp; การนอน</span>
               <span className="flex items-center gap-1"><Sparkles className="w-3.5 h-3.5" /> AI สรุปรายวัน</span>
             </div>
           </div>
