@@ -46,13 +46,25 @@ function formatAuthErrorThai(err: unknown): string {
   if (combined.includes('auth/too-many-requests')) {
     return 'ลองเข้าสู่ระบบผิดหลายครั้งเกินไป กรุณารอสักครู่แล้วลองใหม่อีกครั้งครับ';
   }
+  if (combined.includes('auth/unauthorized-domain')) {
+    return 'โดเมนนี้ยังไม่ได้เพิ่มใน Firebase Authorized Domains (auth/unauthorized-domain) — กรุณาเพิ่มโดเมนนี้ใน Firebase Console → Authentication → Settings → Authorized domains ครับ';
+  }
+  if (combined.includes('auth/operation-not-allowed')) {
+    return 'ยังไม่ได้เปิดใช้งานวิธีเข้าสู่ระบบนี้ใน Firebase Console (auth/operation-not-allowed) ครับ';
+  }
+  if (combined.includes('auth/popup-blocked')) {
+    return 'เบราว์เซอร์บล็อกหน้าต่างป๊อปอัปของ Google (auth/popup-blocked) กรุณาอนุญาตป๊อปอัปแล้วลองใหม่ครับ';
+  }
+  if (combined.includes('permission-denied')) {
+    return 'ไม่สามารถอ่าน/บันทึกโปรไฟล์ใน Firestore ได้ (permission-denied) กรุณาตรวจสอบ Firestore Rules ครับ';
+  }
   if (combined.includes('auth/popup-closed-by-user') || combined.includes('auth/cancelled-popup-request')) {
     return 'ยกเลิกการเข้าสู่ระบบด้วย Google แล้ว สามารถกดลองใหม่ได้ตลอดครับ';
   }
   if (combined.includes('auth/network-request-failed')) {
     return 'ไม่สามารถเชื่อมต่ออินเทอร์เน็ตได้ กรุณาตรวจสอบการเชื่อมต่อแล้วลองใหม่ครับ';
   }
-  return 'เข้าสู่ระบบไม่สำเร็จ กรุณาตรวจสอบข้อมูลแล้วลองใหม่อีกครั้งครับ';
+  return `เข้าสู่ระบบไม่สำเร็จ${code ? ` (${code})` : ''} กรุณาตรวจสอบข้อมูลแล้วลองใหม่อีกครั้งครับ`;
 }
 
 const HIGHLIGHTS = [
@@ -74,7 +86,7 @@ const HIGHLIGHTS = [
 ];
 
 export default function LoginPage() {
-  const { user, loading, isFirebaseReady, loginWithEmail, registerWithEmail, loginWithGoogle } =
+  const { user, loading, isFirebaseReady, loginWithEmail, registerWithEmail, loginWithGoogle, resetPassword } =
     useAuth();
   const router = useRouter();
 
@@ -85,6 +97,7 @@ export default function LoginPage() {
   const [rememberMe, setRememberMe] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [infoMsg, setInfoMsg] = useState<string | null>(null);
 
   useEffect(() => {
     try {
@@ -131,10 +144,30 @@ export default function LoginPage() {
 
   const handleGoogle = async () => {
     setError(null);
+    setInfoMsg(null);
     setSubmitting(true);
     try {
       await loginWithGoogle(rememberMe);
       router.replace('/dashboard');
+    } catch (err) {
+      setError(formatAuthErrorThai(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleForgotPassword = async () => {
+    setError(null);
+    setInfoMsg(null);
+    const cleanEmail = email.trim();
+    if (!cleanEmail) {
+      setError('กรุณากรอกอีเมลในช่องด้านบนก่อนกด "ลืมรหัสผ่าน?" ครับ');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await resetPassword(cleanEmail);
+      setInfoMsg(`ส่งลิงก์ตั้งรหัสผ่านใหม่ไปที่ ${cleanEmail} แล้ว กรุณาตรวจสอบกล่องจดหมาย (หรือโฟลเดอร์สแปม) ครับ`);
     } catch (err) {
       setError(formatAuthErrorThai(err));
     } finally {
@@ -355,6 +388,12 @@ export default function LoginPage() {
               </div>
             )}
 
+            {infoMsg && (
+              <div className="mb-4 p-3.5 rounded-2xl bg-[#EFFBF5] border border-[#CBEFD9] text-[#0F825C] text-xs font-medium">
+                ✓ {infoMsg}
+              </div>
+            )}
+
             <form onSubmit={handleSubmit} className="space-y-3.5">
               {mode === 'register' && (
                 <PastelInput
@@ -389,8 +428,8 @@ export default function LoginPage() {
                 leftIcon={<Lock className="w-4 h-4" />}
               />
 
-              {/* Remember Me */}
-              <div className="flex items-center justify-between pt-0.5">
+              {/* Remember Me & Forgot Password */}
+              <div className="flex items-center justify-between pt-0.5 gap-2">
                 <label className="flex items-center gap-2 cursor-pointer select-none">
                   <input
                     type="checkbox"
@@ -400,6 +439,16 @@ export default function LoginPage() {
                   />
                   <span className="text-xs font-medium text-slate-600">จดจำฉันไว้ในเครื่องนี้</span>
                 </label>
+                {mode === 'login' && (
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={handleForgotPassword}
+                    className="text-xs font-semibold text-[#4B7BF5] hover:underline cursor-pointer disabled:opacity-50"
+                  >
+                    ลืมรหัสผ่าน?
+                  </button>
+                )}
               </div>
 
               <motion.button

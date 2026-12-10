@@ -6,6 +6,9 @@ import {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
+  sendPasswordResetEmail,
   GoogleAuthProvider,
   signOut as firebaseSignOut,
   updateProfile,
@@ -28,6 +31,7 @@ interface AuthContextValue {
   loginWithEmail: (email: string, password: string, rememberMe?: boolean) => Promise<void>;
   registerWithEmail: (email: string, password: string, displayName: string, rememberMe?: boolean) => Promise<void>;
   loginWithGoogle: (rememberMe?: boolean) => Promise<void>;
+  resetPassword: (email: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshProfile: () => Promise<void>;
   updateUserProfile: (updated: UserProfile) => Promise<void>;
@@ -77,6 +81,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setLoading(false);
       return;
     }
+
+    // Complete any pending Google redirect sign-in on mobile/PWA
+    getRedirectResult(auth).catch(() => {
+      // handled by onAuthStateChanged or surfaced on explicit login
+    });
 
     const unsub = onAuthStateChanged(auth, async (fbUser) => {
       if (fbUser) {
@@ -144,13 +153,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const fbAuth = requireAuth();
     await applyPersistence(rememberMe);
     const provider = new GoogleAuthProvider();
-    const cred = await signInWithPopup(fbAuth, provider);
-    await loadOrCreateProfile(
-      cred.user.uid,
-      cred.user.email || '',
-      cred.user.displayName || 'ผู้ใช้งาน',
-      cred.user.photoURL || undefined
-    );
+    provider.setCustomParameters({ prompt: 'select_account' });
+    try {
+      const cred = await signInWithPopup(fbAuth, provider);
+      await loadOrCreateProfile(
+        cred.user.uid,
+        cred.user.email || '',
+        cred.user.displayName || 'ผู้ใช้งาน',
+        cred.user.photoURL || undefined
+      );
+    } catch (err) {
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
+        await signInWithRedirect(fbAuth, provider);
+        return;
+      }
+      throw err;
+    }
+  };
+
+  const resetPassword = async (email: string) => {
+    const fbAuth = requireAuth();
+    await sendPasswordResetEmail(fbAuth, email.trim());
   };
 
   const logout = async () => {
@@ -180,6 +204,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         loginWithEmail,
         registerWithEmail,
         loginWithGoogle,
+        resetPassword,
         logout,
         refreshProfile,
         updateUserProfile,
