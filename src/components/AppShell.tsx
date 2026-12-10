@@ -44,7 +44,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     { id: string; title: string; desc: string; path: string; kind: 'food' | 'workout' | 'ai' }[]
   >([]);
   const notiRef = useRef<HTMLDivElement>(null);
-  const loggingOutRef = useRef(false);
   const isLoggingOutRef = useRef(false);
 
   useEffect(() => {
@@ -141,7 +140,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const handleLogout = async () => {
     isLoggingOutRef.current = true;
     await logout();
-    router.replace('/');
+    if (typeof window !== 'undefined') {
+      window.location.replace('/');
+    } else {
+      router.replace('/');
+    }
   };
 
   return (
