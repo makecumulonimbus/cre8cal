@@ -44,6 +44,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     { id: string; title: string; desc: string; path: string; kind: 'food' | 'workout' | 'ai' }[]
   >([]);
   const notiRef = useRef<HTMLDivElement>(null);
+  const loggingOutRef = useRef(false);
   const isLoggingOutRef = useRef(false);
 
   useEffect(() => {
